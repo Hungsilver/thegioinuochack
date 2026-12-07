@@ -77,7 +77,8 @@ jobs:
             exit 1
           fi
           mkdir -p android-app/keystore
-          echo "$KEYSTORE_B64" | base64 -d > android-app/keystore/release.jks
+          # tolerate certutil-style headers and CRLF line breaks
+          printf '%s' "$KEYSTORE_B64" | grep -v -- '-----' | tr -d ' \r\n' | base64 -d > android-app/keystore/release.jks
           cat > android-app/keystore.properties <<EOF
           storeFile=keystore/release.jks
           storePassword=$STORE_PW
@@ -89,6 +90,11 @@ jobs:
       - name: Build Signed Release APK
         working-directory: android-app
         run: gradle assembleRelease --no-daemon
+
+      - name: Verify APK is signed with the release key
+        run: |
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$SIGNER" verify --print-certs android-app/app/build/outputs/apk/release/app-release.apk | tee /dev/stderr | grep -q "SHA-256 digest: 2b10fca650ab0156c19504a5abf972670e9611b45a9d10f78fe81a67d263d80f"
 
       - name: Sync APK & version.json into web/
         run: |
@@ -104,6 +110,10 @@ jobs:
           dl_dir = pathlib.Path("web/downloads")
           dl_dir.mkdir(parents=True, exist_ok=True)
           dest = dl_dir / apk_name
+          if dest.is_file():
+              # already released under this version: keep it so the CDN copy and version.json sha stay in sync
+              print(f"{dest} already committed, keeping it (bump versionName to ship a new APK)")
+              raise SystemExit(0)
           shutil.copy2(built, dest)
 
           data = dest.read_bytes()
