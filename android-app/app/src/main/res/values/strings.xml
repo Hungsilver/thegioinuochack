@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Thế Giới Nước Tool</string>
-    <string name="accessibility_service_label">Thế Giới Nước Tool — Chạm Tự Động</string>
-    <string name="accessibility_service_desc">Cho phép Thế Giới Nước Tool tự động bấm chọn nhà máy, thu hoạch và xếp hàng sản xuất trong game Thế Giới Nước Sinh Tồn.</string>
+    <string name="app_name">TGN Auto</string>
+    <string name="accessibility_service_label">TGN Auto</string>
+    <string name="accessibility_service_desc">Cho phép TGN Auto chạm và kéo thay bạn trong game Thế Giới Nước Sinh Tồn: thu hoạch, gieo hạt ở Nông trại và gộp đồ ở Hợp nhất. Bot không bao giờ chạm Kim cương, Tăng tốc hay Mua thể lực.</string>
 </resources>

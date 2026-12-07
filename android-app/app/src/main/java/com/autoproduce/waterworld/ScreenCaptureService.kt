@@ -9,8 +9,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
+import android.graphics.PointF
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -21,9 +22,24 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import com.autoproduce.waterworld.bot.Device
+import com.autoproduce.waterworld.bot.FarmBot
+import com.autoproduce.waterworld.bot.MergeBot
+import com.autoproduce.waterworld.bot.StopBot
+import com.autoproduce.waterworld.core.Frame
+import com.autoproduce.waterworld.core.PointF2
+import com.autoproduce.waterworld.core.RectI
+import com.autoproduce.waterworld.data.Live
+import com.autoproduce.waterworld.data.Logbook
+import com.autoproduce.waterworld.data.Mode
+import com.autoproduce.waterworld.data.Phase
+import com.autoproduce.waterworld.data.PlotView
+import com.autoproduce.waterworld.data.SettingsStore
+import com.autoproduce.waterworld.ui.BubbleOverlay
+import com.autoproduce.waterworld.vision.FarmVision
+import com.autoproduce.waterworld.vision.MergeVision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,394 +50,366 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicLong
+import java.nio.ByteBuffer
+import kotlin.math.roundToInt
 
-class ScreenCaptureService : Service(), FrameSource {
+/**
+ * Foreground service: owns the screen capture, the floating bubble and the bot runner.
+ * Kept under its v5 class name so existing launcher shortcuts / permissions keep working.
+ */
+class ScreenCaptureService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var workerJob: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
 
-    private var mediaProjection: MediaProjection? = null
-    private var virtualDisplay: VirtualDisplay? = null
-    private var imageReader: ImageReader? = null
-    private var captureThread: HandlerThread? = null
-    private var captureHandler: Handler? = null
-
-    private val frameLock = Object()
-    private var latestBitmap: Bitmap? = null
-    private val seqCounter = AtomicLong(0L)
-
-    private lateinit var vision: FactoryVision
-    private lateinit var engine: ProductionEngine
-    private var overlay: FloatingOverlay? = null
+    private var projection: MediaProjection? = null
+    private var display: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var thread: HandlerThread? = null
 
     private var screenW = 1080
     private var screenH = 2340
-    private var screenDensity = 440
+    private var capW = 540
+    private var capH = 1170
 
-    override val frameSeq: Long
-        get() = seqCounter.get()
+    // Latest captured image as raw RGBA bytes (converted to a Frame on demand).
+    private val lock = Object()
+    private var raw: ByteArray? = null
+    private var rawSeq = 0L
+    private var lastCopyAt = 0L
+    private var cached: Frame? = null
+
+    @Volatile private var paused = false
+    private var overlay: BubbleOverlay? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        isRunning = true
-        notifyServiceState(true)
-        vision = FactoryVision(this)
-        engine = ProductionEngine(
-            frameSource = this,
-            vision = vision,
-            settingsProvider = { BotConfig.load(this) },
-            onStatus = { status ->
-                overlay?.updateStatus(status)
-                BotTelemetry.update { it.copy(statusLine = status) }
-            },
-        )
-        resolveRealScreenMetrics()
-    }
-
-    private fun resolveRealScreenMetrics() {
+        instance = this
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = wm.maximumWindowMetrics.bounds
-            screenW = bounds.width()
-            screenH = bounds.height()
-            screenDensity = resources.displayMetrics.densityDpi
+            val b = wm.maximumWindowMetrics.bounds
+            screenW = b.width(); screenH = b.height()
         } else {
-            val dm = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(dm)
-            screenW = dm.widthPixels
-            screenH = dm.heightPixels
-            screenDensity = dm.densityDpi
+            val dm = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm)
+            screenW = dm.widthPixels; screenH = dm.heightPixels
         }
+        // Portrait game: capture at half of the short side (fast, and plenty for the vision).
+        val shortSide = minOf(screenW, screenH)
+        capW = (screenW * CAPTURE_SHORT_SIDE / shortSide.toFloat()).roundToInt() and 1.inv()
+        capH = (screenH * CAPTURE_SHORT_SIDE / shortSide.toFloat()).roundToInt() and 1.inv()
+        Live.update { it.copy(serviceOn = true) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                stopSelf()
-                return START_NOT_STICKY
-            }
+            ACTION_STOP_BOT -> stopBot("Đã dừng")
+            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
             ACTION_START -> {
-                startForegroundWithNotification()
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
-                val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA)
-                }
-                if (resultCode != Activity.RESULT_OK || resultData == null) {
-                    BotLogger.log("[Lỗi] Thiếu quyền MediaProjection.")
+                startForegroundNow()
+                val code = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+                val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_RESULT_DATA)
+                if (code != Activity.RESULT_OK || data == null) {
+                    Logbook.log("[Lỗi] Chưa cấp quyền ghi màn hình")
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startProjection(resultCode, resultData)
-                showOverlay()
-                BotLogger.log("[Dịch vụ] Sẵn sàng (${screenW}x${screenH}) • Bảo vệ Kim Cương: BẬT.")
+                if (!startCapture(code, data)) { stopSelf(); return START_NOT_STICKY }
+                if (overlay == null) overlay = BubbleOverlay(this, Controller()).also { it.show() }
+                Logbook.log("[Dịch vụ] Bong bóng đã bật (${screenW}x$screenH, chụp ${capW}x$capH)")
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun startForegroundWithNotification() {
+    // ------------------------------------------------------------------ notification
+
+    private fun startForegroundNow() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                CHANNEL_ID,
-                "Thế Giới Nước Tool — Đọc Màn Hình",
-                NotificationManager.IMPORTANCE_LOW,
-            )
-            nm.createNotificationChannel(ch)
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "TGN Auto đang chạy", NotificationManager.IMPORTANCE_LOW))
         }
-
-        val openAppIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-
-        val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Thế Giới Nước Tool đang sẵn sàng")
-            .setContentText("Dùng thanh nổi để tự động sản xuất • Không dùng Kim Cương")
-            .setSmallIcon(android.R.drawable.ic_media_play)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stopBot = PendingIntent.getService(this, 1, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP_BOT), PendingIntent.FLAG_IMMUTABLE)
+        val stopAll = PendingIntent.getService(this, 2, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val n: Notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("TGN Auto")
+            .setContentText(Live.get().status)
             .setOngoing(true)
-            .setContentIntent(openAppIntent)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .addAction(0, "Dừng bot", stopBot)
+            .addAction(0, "Tắt bong bóng", stopAll)
             .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(NOTIF_ID, notif)
-        }
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        else startForeground(NOTIF_ID, n)
     }
 
-    private fun startProjection(resultCode: Int, data: Intent) {
-        stopProjection()
+    // ------------------------------------------------------------------ capture
 
+    private fun startCapture(code: Int, data: Intent): Boolean {
+        stopCapture()
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mpm.getMediaProjection(resultCode, data) ?: run {
-            BotLogger.log("[Lỗi] Không thể khởi tạo MediaProjection.")
-            stopSelf()
-            return
-        }
-        mediaProjection = projection
-
-        val ht = HandlerThread("ScreenCaptureThread").apply { start() }
-        captureThread = ht
-        val handler = Handler(ht.looper)
-        captureHandler = handler
-
-        projection.registerCallback(
-            object : MediaProjection.Callback() {
-                override fun onStop() {
-                    BotLogger.log("[Dịch vụ] MediaProjection đã dừng.")
-                    stopSelf()
-                }
-            },
-            handler,
-        )
-
-        val reader = ImageReader.newInstance(screenW, screenH, PixelFormat.RGBA_8888, 2)
-        imageReader = reader
-
-        reader.setOnImageAvailableListener(
-            { r ->
-                val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try {
-                    val plane = image.planes[0]
-                    val buffer = plane.buffer
-                    val pixelStride = plane.pixelStride
-                    val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * screenW
-                    val paddedWidth = screenW + rowPadding / pixelStride
-
-                    val paddedBmp = Bitmap.createBitmap(paddedWidth, screenH, Bitmap.Config.ARGB_8888)
-                    paddedBmp.copyPixelsFromBuffer(buffer)
-
-                    val tightBmp = if (paddedWidth == screenW) {
-                        paddedBmp
-                    } else {
-                        Bitmap.createBitmap(paddedBmp, 0, 0, screenW, screenH).also {
-                            paddedBmp.recycle()
-                        }
-                    }
-
-                    synchronized(frameLock) {
-                        val old = latestBitmap
-                        latestBitmap = tightBmp
-                        seqCounter.incrementAndGet()
-                        frameLock.notifyAll()
-                        old?.recycle()
-                    }
-                } catch (t: Throwable) {
-                    BotLogger.log("[Cảnh báo] Lỗi đọc frame: ${t.message}")
-                } finally {
-                    image.close()
-                }
-            },
-            handler,
-        )
-
-        virtualDisplay = projection.createVirtualDisplay(
-            "AutoProduceDisplay",
-            screenW,
-            screenH,
-            screenDensity,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface,
-            null,
-            handler,
-        )
-    }
-
-    private fun showOverlay() {
-        overlay?.hide()
-        overlay = FloatingOverlay(
-            context = this,
-            onStartLoop = { startWorker(loop = true) },
-            onRunOnce = { startWorker(loop = false) },
-            onStop = { stopWorker("Đã dừng theo yêu cầu") },
-            onCloseService = { stopSelf() },
-        ).also { it.show() }
-    }
-
-    private fun startWorker(loop: Boolean) {
-        if (!AutoTouchService.isRunning()) {
-            val msg = "Chưa bật quyền Trợ năng!"
-            BotLogger.log("[Lỗi] $msg")
-            overlay?.updateStatus(msg)
-            return
-        }
-        workerJob?.cancel()
-        overlay?.setRunningState(true)
-        BotTelemetry.update { it.copy(isRunning = true) }
-        workerJob = serviceScope.launch {
+        val mp = try { mpm.getMediaProjection(code, data) } catch (t: Throwable) { null }
+        if (mp == null) { Logbook.log("[Lỗi] Không khởi tạo được ghi màn hình"); return false }
+        projection = mp
+        val ht = HandlerThread("tgn-capture").apply { start() }
+        thread = ht
+        val h = Handler(ht.looper)
+        // Android 14+: the callback must be registered before createVirtualDisplay.
+        mp.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                Logbook.log("[Dịch vụ] Ghi màn hình đã bị dừng")
+                Handler(mainLooper).post { stopSelf() }
+            }
+        }, h)
+        val r = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2)
+        reader = r
+        r.setOnImageAvailableListener({ rd ->
+            val img = try { rd.acquireLatestImage() } catch (_: Throwable) { null } ?: return@setOnImageAvailableListener
             try {
-                if (loop) {
-                    var cycle = 0
-                    while (isActive) {
-                        cycle++
-                        BotLogger.log("--- Chu kỳ #$cycle ---")
-                        engine.runSingleCycle()
-                        val waitSec = BotConfig.load(this@ScreenCaptureService).loopIntervalSec
-                        for (rem in waitSec downTo 1) {
-                            if (!isActive) break
-                            val snap = BotTelemetry.snapshot()
-                            val extras = buildString {
-                                if (snap.totalMerges > 0) append(" • 🧩+${snap.totalMerges}")
-                                if (snap.totalCrafted > 0) append(" • 🏭+${snap.totalCrafted}")
-                                if (snap.totalSalvages > 0) append(" • 🤿${snap.totalSalvages}")
-                                if (snap.totalTrashCollected > 0) append(" • 🧹${snap.totalTrashCollected}")
-                            }
-                            val status = "Nghỉ ${rem}s$extras"
-                            overlay?.updateStatus(status)
-                            BotTelemetry.update { it.copy(statusLine = status) }
-                            delay(1000L)
-                        }
-                    }
-                } else {
-                    engine.runSingleCycle()
-                }
-            } catch (_: CancellationException) {
-                BotLogger.log("[Dừng] Đã hủy phiên chạy.")
+                val now = SystemClock.uptimeMillis()
+                if (now - lastCopyAt < 33L) return@setOnImageAvailableListener
+                lastCopyAt = now
+                val plane = img.planes[0]
+                val buf: ByteBuffer = plane.buffer
+                val rowStride = plane.rowStride
+                val tight = capW * 4
+                val bytes = ByteArray(tight * capH)
+                if (rowStride == tight) buf.get(bytes, 0, bytes.size)
+                else for (y in 0 until capH) { buf.position(y * rowStride); buf.get(bytes, y * tight, tight) }
+                synchronized(lock) { raw = bytes; rawSeq++; lock.notifyAll() }
             } catch (t: Throwable) {
-                val err = t.message ?: t.javaClass.simpleName
-                BotLogger.log("[DỪNG AN TOÀN] $err")
-                overlay?.updateStatus("Dừng: ${err.take(36)}")
-                BotTelemetry.update { it.copy(statusLine = "Dừng: $err") }
-            } finally {
-                overlay?.setRunningState(false)
-                BotTelemetry.update { it.copy(isRunning = false) }
+                Logbook.log("[Cảnh báo] Lỗi đọc khung hình: ${t.message}")
+            } finally { img.close() }
+        }, h)
+        val dpi = (resources.displayMetrics.densityDpi * capW / screenW.toFloat()).roundToInt().coerceAtLeast(80)
+        display = try {
+            mp.createVirtualDisplay("tgn-auto", capW, capH, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, h)
+        } catch (t: Throwable) {
+            Logbook.log("[Lỗi] Không tạo được màn hình ảo: ${t.message}"); null
+        }
+        return display != null
+    }
+
+    private fun stopCapture() {
+        try { display?.release() } catch (_: Throwable) {}
+        display = null
+        try { reader?.close() } catch (_: Throwable) {}
+        reader = null
+        try { projection?.stop() } catch (_: Throwable) {}
+        projection = null
+        thread?.quitSafely(); thread = null
+        synchronized(lock) { raw = null; cached = null }
+    }
+
+    /** Latest frame newer than [afterSeq], waiting up to [timeoutMs]; null only if nothing was ever captured. */
+    private fun grab(afterSeq: Long, timeoutMs: Long): Frame? {
+        val end = SystemClock.uptimeMillis() + timeoutMs
+        val bytes: ByteArray; val seq: Long
+        synchronized(lock) {
+            while (rawSeq <= afterSeq || raw == null) {
+                val left = end - SystemClock.uptimeMillis()
+                if (left <= 0) break
+                try { lock.wait(left) } catch (_: InterruptedException) { break }
             }
+            cached?.let { if (it.seq == rawSeq) return it.withMask() }
+            bytes = raw ?: return null
+            seq = rawSeq
+        }
+        val px = IntArray(capW * capH)
+        var k = 0
+        for (i in px.indices) {
+            val r = bytes[k].toInt() and 0xFF; val g = bytes[k + 1].toInt() and 0xFF; val b = bytes[k + 2].toInt() and 0xFF
+            px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            k += 4
+        }
+        val f = Frame(capW, capH, px, seq)
+        synchronized(lock) { if (seq >= (cached?.seq ?: -1L)) cached = f }
+        return f.withMask()
+    }
+
+    private fun Frame.withMask(): Frame {
+        maskRef = overlay?.bubbleRect()?.let { r ->
+            val k = Frame.REF_W / screenW.toFloat()
+            RectI((r.left * k).toInt() - 6, (r.top * k).toInt() - 6, (r.right * k).toInt() + 6, (r.bottom * k).toInt() + 6)
+        }
+        return this
+    }
+
+    private fun refToScreen(p: PointF2): PointF {
+        val k = screenW / Frame.REF_W.toFloat()
+        return PointF(p.x * k, p.y * k)
+    }
+
+    // ------------------------------------------------------------------ device for the bots
+
+    private inner class PhoneDevice : Device {
+        private suspend fun gate() {
+            while (paused) delay(150L)
+            if (AutoTouchService.instance == null) throw StopBot("Trợ năng đã tắt — bật lại trong Cài đặt › Trợ năng")
+        }
+
+        override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame {
+            gate()
+            return withContext(Dispatchers.Default) { grab(afterSeq, timeoutMs) }
+                ?: throw StopBot("Không nhận được hình ảnh màn hình")
+        }
+
+        private fun hitsBubble(p: PointF): Boolean = overlay?.bubbleRect()?.contains(p.x.toInt(), p.y.toInt()) == true
+
+        override suspend fun tap(p: PointF2, holdMs: Long): Boolean {
+            gate()
+            val s = refToScreen(p)
+            if (hitsBubble(s)) { overlay?.moveBubbleAway(); delay(350L) }
+            return AutoTouchService.instance?.tap(s.x, s.y, holdMs) ?: false
+        }
+
+        override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long): Boolean {
+            gate()
+            val pts = points.map { refToScreen(it) }
+            if (pts.any { hitsBubble(it) }) { overlay?.moveBubbleAway(); delay(350L) }
+            return AutoTouchService.instance?.drag(pts, moveMs, holdStartMs, holdEndMs) ?: false
         }
     }
 
-    private fun stopWorker(reason: String) {
-        workerJob?.cancel()
-        workerJob = null
-        overlay?.setRunningState(false)
-        overlay?.updateStatus(reason)
-        BotTelemetry.update { it.copy(isRunning = false, statusLine = reason) }
+    // ------------------------------------------------------------------ runner
+
+    private fun loadAnchor(): FarmVision {
+        val bmp = assets.open("farm_anchor.png").use { BitmapFactory.decodeStream(it) }
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        return FarmVision(bmp.width, bmp.height, px)
     }
 
-    override fun getLatestFrameCopy(): Bitmap? {
-        synchronized(frameLock) {
-            val bmp = latestBitmap ?: return null
-            if (bmp.isRecycled) return null
-            return bmp.copy(Bitmap.Config.ARGB_8888, false)
+    private fun startBot(mode: Mode) {
+        if (!AutoTouchService.isRunning()) {
+            Live.update { it.copy(phase = Phase.ERROR, error = "Chưa bật Trợ năng cho TGN Auto", status = "Chưa bật Trợ năng") }
+            Logbook.log("[Lỗi] Chưa bật Trợ năng")
+            return
         }
-    }
-
-    override suspend fun waitUntil(
-        timeoutMs: Long,
-        minSeq: Long,
-        predicate: (Bitmap) -> Boolean,
-    ): Pair<Boolean, Bitmap?> = withContext(Dispatchers.IO) {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        var nextSeq = maxOf(minSeq + 1, 1L)
-        var lastChecked: Bitmap? = null
-
-        if (seqCounter.get() >= nextSeq) {
-            getLatestFrameCopy()?.let { snap ->
-                if (predicate(snap)) return@withContext true to snap
-                lastChecked = snap
-                nextSeq = seqCounter.get() + 1
-            }
-        }
-
-        while (SystemClock.elapsedRealtime() < deadline) {
-            val remaining = deadline - SystemClock.elapsedRealtime()
-            if (remaining <= 0) break
-
-            val candidate: Bitmap? = synchronized(frameLock) {
-                if (seqCounter.get() < nextSeq) {
-                    try {
-                        frameLock.wait(minOf(remaining, 100L))
-                    } catch (_: InterruptedException) {
-                    }
+        job?.cancel()
+        val now = System.currentTimeMillis()
+        Live.update { it.copy(mode = mode, phase = Phase.WORKING, error = null, status = "Đang khởi động…", startedAt = now) }
+        overlay?.collapse()
+        job = scope.launch {
+            delay(450L) // let the panel close animation finish before the first screenshot
+            try {
+                when (mode) {
+                    Mode.FARM -> runFarm()
+                    Mode.MERGE -> runMerge()
+                    Mode.NONE -> {}
                 }
-                if (seqCounter.get() >= nextSeq && latestBitmap != null && !latestBitmap!!.isRecycled) {
-                    nextSeq = seqCounter.get() + 1
-                    latestBitmap!!.copy(Bitmap.Config.ARGB_8888, false)
-                } else {
-                    null
-                }
-            }
-
-            if (candidate != null) {
-                lastChecked?.recycle()
-                if (predicate(candidate)) {
-                    return@withContext true to candidate
-                }
-                lastChecked = candidate
+                Live.update { it.copy(mode = Mode.NONE, phase = Phase.IDLE) }
+            } catch (_: CancellationException) {
+            } catch (s: StopBot) {
+                Logbook.log("[Dừng] ${s.message}")
+                Live.update { it.copy(mode = Mode.NONE, phase = Phase.ERROR, error = s.message, status = s.message ?: "Đã dừng") }
+            } catch (t: Throwable) {
+                Logbook.log("[Lỗi] ${t.javaClass.simpleName}: ${t.message}")
+                Live.update { it.copy(mode = Mode.NONE, phase = Phase.ERROR, error = t.message ?: t.javaClass.simpleName, status = "Lỗi — đã dừng") }
             }
         }
-
-        val finalSnap = lastChecked ?: getLatestFrameCopy()
-        val matched = finalSnap != null && predicate(finalSnap)
-        matched to finalSnap
     }
 
-    private fun stopProjection() {
-        try { virtualDisplay?.release() } catch (_: Exception) {}
-        virtualDisplay = null
-        try { imageReader?.close() } catch (_: Exception) {}
-        imageReader = null
-        try { mediaProjection?.stop() } catch (_: Exception) {}
-        mediaProjection = null
-        captureThread?.quitSafely()
-        captureThread = null
-        captureHandler = null
-        synchronized(frameLock) {
-            latestBitmap?.recycle()
-            latestBitmap = null
+    private suspend fun runFarm() {
+        val bot = FarmBot(PhoneDevice(), loadAnchor(), { SettingsStore.get(this).farm })
+        val status: (String) -> Unit = { s -> Live.update { it.copy(status = s, phase = Phase.WORKING) } }
+        var failures = 0
+        while (scope.isActive) {
+            try {
+                val rep = bot.round(status)
+                failures = 0
+                Live.update { t ->
+                    t.copy(
+                        harvested = t.harvested + rep.harvested,
+                        planted = t.planted + rep.planted,
+                        farmRounds = t.farmRounds + 1,
+                        plots = rep.plots.map { PlotView(it.key, it.state.name, it.likelyRipe) },
+                        farmSummary = rep.note,
+                    )
+                }
+            } catch (s: StopBot) {
+                throw s
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                if (++failures >= 3) throw t
+                Logbook.log("[Nông trại] Lỗi tạm thời: ${t.message} — thử lại")
+            }
+            val wait = SettingsStore.get(this).farm.intervalSec
+            for (left in wait downTo 1) {
+                Live.update { it.copy(phase = Phase.WAITING, status = "Vòng tiếp sau ${left}s • ${it.farmSummary}") }
+                delay(1000L)
+            }
         }
+    }
+
+    private suspend fun runMerge() {
+        val bot = MergeBot(PhoneDevice(), MergeVision(), { SettingsStore.get(this).merge })
+        val base = Live.get()
+        bot.run(
+            status = { s -> Live.update { it.copy(status = s) } },
+            onStats = { st ->
+                Live.update {
+                    it.copy(
+                        merges = base.merges + st.merges, orders = base.orders + st.orders, spawns = base.spawns + st.spawns,
+                        mergeSummary = "+${st.merges} gộp (${st.webs} mạng nhện) • +${st.orders} đơn • ${st.actions} thao tác",
+                    )
+                }
+            },
+            waiting = { w -> Live.update { it.copy(phase = if (w) Phase.WAITING else Phase.WORKING) } },
+        )
+        Logbook.log("[Hợp nhất] Xong: ${Live.get().mergeSummary}")
+        Live.update { it.copy(status = "Hợp nhất xong • ${it.mergeSummary}") }
+    }
+
+    private fun stopBot(reason: String) {
+        job?.cancel(); job = null
+        paused = false
+        Live.update { it.copy(mode = Mode.NONE, phase = Phase.IDLE, status = reason) }
+    }
+
+    /** What the bubble can ask for. */
+    inner class Controller {
+        fun start(mode: Mode) = startBot(mode)
+        fun stop() = stopBot("Đã dừng")
+        fun pause(p: Boolean) { paused = p }
+        fun quit() = stopSelf()
+        fun openApp() {
+            startActivity(Intent(this@ScreenCaptureService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        val context: Context get() = this@ScreenCaptureService
     }
 
     override fun onDestroy() {
-        workerJob?.cancel()
-        serviceScope.cancel()
-        overlay?.hide()
-        overlay = null
-        stopProjection()
-        isRunning = false
-        BotTelemetry.update { it.copy(isRunning = false, statusLine = "Đã tắt thanh nổi") }
-        notifyServiceState(false)
-        BotLogger.log("[Dịch vụ] Đã tắt hoàn toàn.")
+        job?.cancel()
+        scope.cancel()
+        overlay?.hide(); overlay = null
+        stopCapture()
+        if (instance === this) instance = null
+        Live.update { it.copy(serviceOn = false, mode = Mode.NONE, phase = Phase.IDLE, status = "Bong bóng đã tắt") }
+        Logbook.log("[Dịch vụ] Đã tắt")
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_START = "com.autoproduce.waterworld.START"
         const val ACTION_STOP = "com.autoproduce.waterworld.STOP"
+        const val ACTION_STOP_BOT = "com.autoproduce.waterworld.STOP_BOT"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
-
-        private const val CHANNEL_ID = "auto_produce_channel"
+        private const val CHANNEL = "tgn_auto"
         private const val NOTIF_ID = 1001
+        private const val CAPTURE_SHORT_SIDE = 540f
 
-        @Volatile
-        var isRunning: Boolean = false
+        @Volatile var instance: ScreenCaptureService? = null
             private set
 
-        private val stateListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
-
-        fun addStateListener(l: (Boolean) -> Unit) {
-            stateListeners.add(l)
-            l(isRunning)
-        }
-
-        fun removeStateListener(l: (Boolean) -> Unit) {
-            stateListeners.remove(l)
-        }
-
-        private fun notifyServiceState(running: Boolean) {
-            stateListeners.forEach { it(running) }
-        }
+        fun controller(): Controller? = instance?.Controller()
     }
 }

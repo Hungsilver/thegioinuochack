@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AutoProduce" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">#0F172A</item>
-        <item name="android:statusBarColor">#0F172A</item>
-        <item name="android:navigationBarColor">#0F172A</item>
+    <style name="Theme.TgnAuto" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#081227</item>
+        <item name="android:statusBarColor">#081227</item>
+        <item name="android:navigationBarColor">#0D1B3A</item>
+        <item name="colorPrimary">#3CD2FF</item>
+        <item name="colorAccent">#3CD2FF</item>
     </style>
 </resources>

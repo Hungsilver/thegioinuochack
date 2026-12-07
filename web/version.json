@@ -1,9 +1,9 @@
 {
-    "versionCode": 10,
-    "versionName": "5.1.0",
-    "apkUrl": "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v5.1.0.apk",
-    "sha256": "c7869adb57956b331e278dd65ae076065a16844cdde4b6d8180a6f8a171e4d24",
-    "sizeBytes": 2710562,
-    "changelog": "- Bản phát hành Release APK ký khóa cố định (cập nhật đè không mất cài đặt)\n- Tích hợp tự động cập nhật trong app (OTA) qua h-edutech.io.vn\n- Hỗ trợ Auto Hợp Nhất (Merge-2 Turbo) + Bong bóng nổi kiểu Messenger",
-    "forceUpdate": false
+  "versionCode": 11,
+  "versionName": "6.0.0",
+  "apkUrl": "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.0.0.apk",
+  "sha256": "a67e541582581a8e2f58c8c67221fc0d4e55f7789386af5de332135c426e781c",
+  "sizeBytes": 3531165,
+  "changelog": "- Viết lại toàn bộ app: giao diện mới, logo mới\n- Bong bóng nổi kiểu Messenger: chạm ra ngoài để đóng\n- Auto Hợp nhất mới: nhận diện bàn cờ tự động (mọi bố cục), giao đơn, chờ thể lực\n- Bảo vệ tài khoản: dừng ngay nếu Kim cương thay đổi, không bấm nút mua\n- Auto Nông trại (thử nghiệm): thu hoạch + tự gieo theo cấu hình\n- Hỗ trợ Android 14/15 và Samsung (S25 FE)",
+  "forceUpdate": false
 }
