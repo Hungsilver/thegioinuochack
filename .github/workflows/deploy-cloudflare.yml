@@ -1,0 +1,167 @@
+name: Build APK & Deploy Cloudflare Pages (thegioinuochack)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_apk:
+        description: "Build lại Release APK trước khi deploy"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      android_changed: ${{ steps.diff.outputs.android_changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check if android-app changed
+        id: diff
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "android_changed=${{ inputs.build_apk }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "android_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -q '^android-app/'; then
+            echo "android_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-apk:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.android_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.5"
+
+      - name: Decode Release Keystore & Properties
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Thieu secret ANDROID_KEYSTORE_BASE64 trong GitHub Settings!"
+            exit 1
+          fi
+          mkdir -p android-app/keystore
+          echo "$KEYSTORE_B64" | base64 -d > android-app/keystore/release.jks
+          cat > android-app/keystore.properties <<EOF
+          storeFile=keystore/release.jks
+          storePassword=$STORE_PW
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PW
+          EOF
+          echo "updateUrl=https://h-edutech.io.vn/version.json" > android-app/update.properties
+
+      - name: Build Signed Release APK
+        working-directory: android-app
+        run: gradle assembleRelease --no-daemon
+
+      - name: Sync APK & version.json into web/
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re, shutil
+
+          kts = pathlib.Path("android-app/app/build.gradle.kts").read_text(encoding="utf-8")
+          vc = int(re.search(r"versionCode\s*=\s*(\d+)", kts).group(1))
+          vn = re.search(r'versionName\s*=\s*"([^"]+)"', kts).group(1)
+
+          built = pathlib.Path("android-app/app/build/outputs/apk/release/app-release.apk")
+          apk_name = f"TheGioiNuocTool-v{vn}.apk"
+          dl_dir = pathlib.Path("web/downloads")
+          dl_dir.mkdir(parents=True, exist_ok=True)
+          dest = dl_dir / apk_name
+          shutil.copy2(built, dest)
+
+          data = dest.read_bytes()
+          sha256 = hashlib.sha256(data).hexdigest()
+
+          ver_path = pathlib.Path("web/version.json")
+          old_changelog = ""
+          if ver_path.is_file():
+              try:
+                  old_changelog = json.loads(ver_path.read_text(encoding="utf-8")).get("changelog", "")
+              except Exception:
+                  pass
+
+          manifest = {
+              "versionCode": vc,
+              "versionName": vn,
+              "apkUrl": f"https://h-edutech.io.vn/downloads/{apk_name}",
+              "sha256": sha256,
+              "sizeBytes": len(data),
+              "changelog": old_changelog or f"- Cap nhat phien ban v{vn}",
+              "forceUpdate": False,
+          }
+          ver_path.write_text(json.dumps(manifest, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+          print(f"Synced {dest} ({len(data)} bytes, sha256={sha256})")
+          PY
+
+      - name: Upload web distribution artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-dist
+          path: web/
+          retention-days: 3
+
+  deploy-cloudflare:
+    needs: [detect-changes, build-apk]
+    if: always() && (needs.build-apk.result == 'success' || needs.build-apk.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download newly built web artifact (if APK was rebuilt)
+        if: needs.build-apk.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: web/
+
+      - name: Verify Cloudflare API Token secret
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::error::Thieu secret CLOUDFLARE_API_TOKEN! Hay tao API Token (Pages: Edit) va them vao GitHub Secrets."
+            exit 1
+          fi
+
+      - name: Deploy web/ to Cloudflare Pages (thegioinuochack)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy web --project-name=thegioinuochack --branch=main

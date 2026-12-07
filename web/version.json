@@ -1,0 +1,9 @@
+{
+    "versionCode":  10,
+    "versionName":  "5.1.0",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v5.1.0.apk",
+    "sha256":  "c7869adb57956b331e278dd65ae076065a16844cdde4b6d8180a6f8a171e4d24",
+    "sizeBytes":  2710562,
+    "changelog":  "- Ban phat hanh Release APK ky khoa co dinh\n- Tich hop tu dong cap nhat trong app (OTA) tu h-edutech.io.vn\n- Ho tro Auto Hop Nhat (Merge-2 Turbo) + Bong bong noi kieu Messenger",
+    "forceUpdate":  false
+}

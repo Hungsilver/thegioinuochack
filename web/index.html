@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thế Giới Nước Tool — Auto Hợp Nhất &amp; Sản Xuất Android | h-edutech.io.vn</title>
+  <meta name="description" content="Trợ lý tự động hóa Thế Giới Nước Sinh Tồn trên Android: Auto Hợp Nhất (Merge-2 Turbo), Sản Xuất Nhà Máy, Nông Trại, Trục Vớt, Nhặt Rác. Bong bóng nổi kiểu Messenger, tường lửa bảo vệ 0 Kim Cương, cập nhật OTA 1 chạm." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://h-edutech.io.vn" />
+  <meta property="og:title" content="Thế Giới Nước Tool — Auto Android Chính Thức" />
+  <meta property="og:description" content="Cày Hợp Nhất (Merge-2), Nhà Máy, Nông Trại, Trục Vớt &amp; Nhặt Rác trực tiếp trên Android. Tường lửa chống tiêu nhầm Kim Cương, bong bóng nổi tiện lợi." />
+  <meta name="theme-color" content="#040b16" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2300e5ff'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4 L56 14 V31 C56 46 45 56 32 60 C19 56 8 46 8 31 V14 Z' fill='%23091629' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M18 35 Q25 27 32 35 T46 35' fill='none' stroke='%2300e5ff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='22' r='5' fill='%2322c55e'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-abyss: #040b16;
+      --bg-deep: #081325;
+      --bg-card: rgba(11, 24, 45, 0.84);
+      --bg-panel: #0c1b33;
+      --cyan: #00e5ff;
+      --cyan-soft: rgba(0, 229, 255, 0.16);
+      --blue: #2563eb;
+      --emerald: #22c55e;
+      --amber: #f59e0b;
+      --violet: #a855f7;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-glow: rgba(0, 229, 255, 0.28);
+      --font-display: 'Chakra Petch', sans-serif;
+      --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font-body);
+      background: radial-gradient(circle at 18% 12%, #0c2344 0%, var(--bg-abyss) 48%, #02060e 100%);
+      color: var(--text-main);
+      line-height: 1.6;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Ocean Sonar & Particle Canvas */
+    #ocean-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.72;
+    }
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0, 229, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.035) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(circle at 50% 25%, black 35%, transparent 90%);
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Tactical Chamfer Helpers */
+    .chamfer {
+      clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+    }
+    .chamfer-sm {
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+
+    /* Sticky Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(4, 11, 22, 0.86);
+      border-bottom: 1px solid rgba(0, 229, 255, 0.18);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--text-main);
+    }
+    .brand-title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ver-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      color: var(--cyan);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--cyan); }
+    .btn-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 18px;
+      background: linear-gradient(135deg, #00e5ff, #2563eb);
+      color: #03101f;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.35);
+      transition: transform 0.18s, box-shadow 0.18s;
+    }
+    .btn-nav:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 30px rgba(0, 229, 255, 0.58);
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 46px 0 56px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 42px;
+      align-items: center;
+    }
+    .shield-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.48);
+      color: #86efac;
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.3); }
+    }
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.05rem, 4.1vw, 3.25rem);
+      line-height: 1.12;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      margin-bottom: 18px;
+    }
+    .grad-text {
+      background: linear-gradient(92deg, #ffffff 10%, #00e5ff 55%, #60a5fa 95%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-sub {
+      color: #cbd5e1;
+      font-size: 1.03rem;
+      max-width: 570px;
+      margin-bottom: 26px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 15px 28px;
+      background: linear-gradient(135deg, #00e5ff 0%, #0284c7 55%, #2563eb 100%);
+      color: #03101f;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 8px 30px rgba(0, 229, 255, 0.34);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 38px rgba(0, 229, 255, 0.55);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 22px;
+      background: rgba(15, 29, 53, 0.9);
+      color: #e2e8f0;
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.94rem;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .btn-secondary:hover {
+      border-color: var(--cyan);
+      background: rgba(0, 229, 255, 0.1);
+    }
+
+    .hash-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(8, 19, 37, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-bottom: 26px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .hash-strip:hover {
+      border-color: var(--cyan);
+      color: var(--text-main);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+      padding: 12px 10px;
+      text-align: center;
+    }
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .kpi-lbl {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Interactive Phone Mockup */
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .phone-shell {
+      position: relative;
+      width: 320px;
+      max-width: 100%;
+      background: linear-gradient(160deg, #162642, #070f1d);
+      border-radius: 34px;
+      padding: 12px;
+      border: 2px solid rgba(0, 229, 255, 0.35);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72), 0 0 42px rgba(0, 229, 255, 0.16);
+    }
+    .phone-screen {
+      position: relative;
+      background: linear-gradient(180deg, #162a4b 0%, #244775 35%, #376aa1 100%);
+      border-radius: 24px;
+      overflow: hidden;
+      height: 540px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      user-select: none;
+    }
+    .mock-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: rgba(7, 15, 30, 0.78);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .mock-hud span { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+    .mock-orders {
+      display: flex;
+      gap: 8px;
+      padding: 10px 12px;
+      background: rgba(12, 27, 51, 0.55);
+    }
+    .mock-order {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .mock-order-ready {
+      background: rgba(34, 197, 94, 0.25);
+      border-color: #4ade80;
+      color: #dcfce7;
+    }
+    .mock-board {
+      margin: 10px 12px;
+      padding: 7px;
+      background: rgba(22, 46, 84, 0.72);
+      border: 2px solid #8ea8c8;
+      border-radius: 12px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .mock-cell {
+      aspect-ratio: 1;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      position: relative;
+      transition: transform 0.22s;
+    }
+    .mock-cell.light { background: #6aa1e8; }
+    .mock-cell.dark { background: #588dd4; }
+    .mock-cell.crate { background: #8f7254; font-size: 0.95rem; opacity: 0.9; }
+    .mock-cell.gen { box-shadow: inset 0 0 0 2px #facc15; }
+    .mock-cell.glow { animation: mergeGlow 1.6s infinite alternate; }
+    @keyframes mergeGlow {
+      from { box-shadow: inset 0 0 0 2px rgba(0, 229, 255, 0.55); }
+      to { box-shadow: inset 0 0 0 2px #4ade80; }
+    }
+    .mock-bottom {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: rgba(7, 15, 30, 0.78);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+    }
+
+    /* Interactive Messenger Bubble Overlay Inside Mockup */
+    .demo-bubble {
+      position: absolute;
+      top: 44px;
+      left: 10px;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(11, 23, 42, 0.96);
+      border: 2.5px solid var(--cyan);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 229, 255, 0.45);
+      transition: transform 0.18s;
+      z-index: 5;
+    }
+    .demo-bubble.running { border-color: #a855f7; box-shadow: 0 0 20px rgba(168, 85, 247, 0.65); }
+    .demo-bubble:hover { transform: scale(1.07); }
+    .demo-bubble .b-ico { font-size: 1.15rem; line-height: 1; }
+    .demo-bubble .b-sub { font-size: 0.55rem; font-weight: 700; color: var(--cyan); font-family: var(--font-display); margin-top: 2px; }
+    .demo-bubble.running .b-sub { color: #d8b4fe; }
+    .demo-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      background: #16a34a;
+      color: #fff;
+      font-size: 0.6rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 99px;
+      border: 1px solid #091325;
+    }
+
+    .demo-panel {
+      position: absolute;
+      top: 52px;
+      left: 10px;
+      right: 10px;
+      background: rgba(10, 19, 36, 0.96);
+      border: 1.5px solid var(--cyan);
+      border-radius: 14px;
+      padding: 9px;
+      z-index: 6;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+      display: none;
+    }
+    .demo-panel.open { display: block; animation: popIn 0.18s ease-out; }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .dp-top {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 7px;
+    }
+    .dp-btn {
+      border: none;
+      border-radius: 7px;
+      padding: 5px 9px;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dp-btn.run { background: #16a34a; }
+    .dp-btn.once { background: #2563eb; }
+    .dp-btn.stop { background: #dc2626; display: none; }
+    .dp-btn.min { background: #1e40af; margin-left: auto; }
+    .dp-shield {
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: #86efac;
+      background: #14532d;
+      border: 1px solid #22c55e;
+      border-radius: 6px;
+      padding: 2px 5px;
+    }
+    .dp-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 7px;
+    }
+    .dp-mode {
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #94a3b8;
+      border-radius: 7px;
+      padding: 5px 4px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .dp-mode.on-merge { background: #6d28d9; border-color: #c4b5fd; color: #fff; }
+    .dp-mode.on-prod { background: #15803d; border-color: #86efac; color: #fff; }
+    .dp-mode.on-salv { background: #0e7490; border-color: #67e8f9; color: #fff; }
+    .dp-mode.on-trash { background: #b45309; border-color: #fcd34d; color: #fff; }
+    .dp-status {
+      background: #040b16;
+      border: 1px solid #1e3a8a;
+      border-radius: 7px;
+      padding: 5px 7px;
+      font-size: 0.68rem;
+      color: #e2e8f0;
+    }
+    .demo-hint {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Section Headers */
+    section { padding: 54px 0; }
+    .sec-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+    .sec-kicker {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.6rem, 3vw, 2.25rem);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 10px;
+    }
+    .sec-head p { color: var(--text-muted); font-size: 0.96rem; }
+
+    /* Feature Arsenal Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .feat-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+      padding: 22px;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+    .feat-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--cyan);
+      box-shadow: 0 10px 34px rgba(0, 229, 255, 0.14);
+    }
+    .feat-icon {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      font-size: 1.4rem;
+      background: rgba(0, 229, 255, 0.1);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      margin-bottom: 14px;
+    }
+    .feat-card h3 {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+    .feat-card p { font-size: 0.89rem; color: var(--text-muted); }
+
+    /* Brand Setup Tabs */
+    .guide-wrap {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.24);
+      padding: 28px;
+    }
+    .brand-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 24px;
+      justify-content: center;
+    }
+    .brand-tab {
+      padding: 10px 20px;
+      background: rgba(15, 29, 53, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: var(--text-muted);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .brand-tab.active {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.22), rgba(37, 99, 235, 0.3));
+      border-color: var(--cyan);
+      color: #fff;
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.24);
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .step-box {
+      background: rgba(6, 15, 30, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      padding: 18px;
+    }
+    .step-num {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--cyan);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .step-box h4 { font-size: 1rem; margin-bottom: 8px; }
+    .step-box p { font-size: 0.87rem; color: var(--text-muted); }
+
+    /* Release Verification Panel */
+    .release-card {
+      background: linear-gradient(145deg, rgba(10, 25, 48, 0.94), rgba(6, 14, 28, 0.96));
+      border: 1px solid rgba(0, 229, 255, 0.34);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: center;
+    }
+    .rel-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 12px 0 16px;
+    }
+    .rel-tag {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      background: rgba(0, 229, 255, 0.1);
+      border: 1px solid rgba(0, 229, 255, 0.3);
+      border-radius: 5px;
+      color: #bae6fd;
+    }
+    .changelog-list {
+      list-style: none;
+      margin-bottom: 18px;
+    }
+    .changelog-list li {
+      position: relative;
+      padding-left: 18px;
+      margin-bottom: 6px;
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    .changelog-list li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--cyan);
+    }
+    .sha-box {
+      background: #030812;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 12px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      word-break: break-all;
+      color: #93c5fd;
+      margin-bottom: 12px;
+    }
+    .btn-copy {
+      padding: 8px 14px;
+      background: rgba(30, 58, 138, 0.65);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #fff;
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .btn-copy:hover { background: rgba(37, 99, 235, 0.85); }
+
+    /* FAQ Accordion */
+    .faq-list {
+      max-width: 820px;
+      margin: 0 auto;
+      display: grid;
+      gap: 10px;
+    }
+    .faq-item {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+    }
+    .faq-q {
+      width: 100%;
+      background: none;
+      border: none;
+      color: #fff;
+      font-family: var(--font-body);
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 16px 18px;
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+    .faq-a {
+      display: none;
+      padding: 0 18px 16px;
+      color: var(--text-muted);
+      font-size: 0.89rem;
+    }
+    .faq-item.open .faq-a { display: block; }
+    .faq-item.open .faq-arrow { transform: rotate(180deg); color: var(--cyan); }
+    .faq-arrow { transition: transform 0.2s; }
+
+    /* Footer */
+    footer {
+      position: relative;
+      z-index: 1;
+      border-top: 1px solid rgba(0, 229, 255, 0.16);
+      background: rgba(3, 8, 16, 0.9);
+      padding: 28px 0;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.84rem;
+    }
+    footer a { color: var(--cyan); text-decoration: none; }
+
+    @media (max-width: 960px) {
+      .hero-grid, .release-card { grid-template-columns: 1fr; }
+      .features-grid, .steps-grid { grid-template-columns: 1fr 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .features-grid, .steps-grid { grid-template-columns: 1fr; }
+      .hero { padding-top: 28px; }
+      .guide-wrap, .release-card { padding: 18px; }
+      .btn-primary, .btn-secondary { width: 100%; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="ocean-bg" aria-hidden="true"></canvas>
+  <div class="grid-overlay" aria-hidden="true"></div>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="navShield" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#00e5ff" />
+              <stop offset="100%" stop-color="#2563eb" />
+            </linearGradient>
+          </defs>
+          <path d="M32 4 L56 14 V31 C56 46 45 56 32 60 C19 56 8 46 8 31 V14 Z" fill="#091629" stroke="url(#navShield)" stroke-width="4" />
+          <path d="M18 35 Q25 27 32 35 T46 35" fill="none" stroke="#00e5ff" stroke-width="4" stroke-linecap="round" />
+          <circle cx="32" cy="22" r="5" fill="#22c55e" />
+        </svg>
+        <div class="brand-title">
+          THẾ GIỚI NƯỚC TOOL
+          <span class="ver-pill" id="nav-version">v5.1.0</span>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a href="#tinh-nang">Tính Năng</a>
+        <a href="#cai-dat">Hướng Dẫn Cài</a>
+        <a href="#phien-ban">Phiên Bản</a>
+        <a href="#faq">Hỏi Đáp</a>
+      </nav>
+      <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-nav chamfer-sm js-apk-link" download>
+        <span>⬇</span> TẢI APK
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="shield-tag chamfer-sm">
+            <span class="pulse-dot"></span>
+            TƯỜNG LỬA 0 KIM CƯƠNG • ANDROID 8.0+
+          </div>
+          <h1>
+            CÀY GAME TỰ ĐỘNG<br />
+            <span class="grad-text">NHANH • MƯỢT • AN TOÀN</span>
+          </h1>
+          <p class="hero-sub">
+            Ứng dụng cài trực tiếp trên Android dành riêng cho <strong>Thế Giới Nước Sinh Tồn</strong>:
+            tự động chơi <strong>Hợp Nhất (Merge-2)</strong>, sản xuất dây chuyền Nhà Máy, thu hoạch Nông Trại,
+            Trục Vớt &amp; Nhặt Rác. Điều khiển mọi lúc bằng <strong>bong bóng nổi kiểu Messenger</strong>.
+          </p>
+
+          <div class="hero-actions">
+            <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-primary chamfer js-apk-link" id="hero-download-btn" download>
+              ⬇ TẢI <span id="hero-ver">v5.1.0</span> (<span id="hero-size">2.58 MB</span>)
+            </a>
+            <a href="#cai-dat" class="btn-secondary chamfer">
+              ⚙ HƯỚNG DẪN CÀI 3 BƯỚC
+            </a>
+          </div>
+
+          <div class="hash-strip" id="hero-hash-btn" title="Bấm để sao chép SHA-256">
+            <span>🔐 SHA-256:</span>
+            <span id="hero-hash-short">401f9325...b5d11d3</span>
+            <span>📋 Sao chép</span>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card chamfer-sm">
+              <div class="kpi-val">0 KC</div>
+              <div class="kpi-lbl">Chống tiêu nhầm</div>
+            </div>
+            <div class="kpi-card chamfer-sm">
+              <div class="kpi-val">3.7×</div>
+              <div class="kpi-lbl">Tốc độ Turbo</div>
+            </div>
+            <div class="kpi-card chamfer-sm">
+              <div class="kpi-val">5 Chế Độ</div>
+              <div class="kpi-lbl">All-in-One</div>
+            </div>
+            <div class="kpi-card chamfer-sm">
+              <div class="kpi-val">OTA</div>
+              <div class="kpi-lbl">Cập nhật 1 chạm</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Phone Mockup with Messenger Floating Bubble -->
+        <div class="phone-stage">
+          <div class="phone-shell">
+            <div class="phone-screen">
+              <div class="mock-hud">
+                <span>⚡ 399</span>
+                <span>🖌 366</span>
+                <span>💎 16.72K</span>
+              </div>
+              <div class="mock-orders">
+                <div class="mock-order mock-order-ready">
+                  <span>🧴 +14</span><span>✔</span>
+                </div>
+                <div class="mock-order">
+                  <span>👕 🐟 +20</span><span>⏳</span>
+                </div>
+              </div>
+              <div class="mock-board" id="mock-board">
+                <div class="mock-cell crate">🪵</div>
+                <div class="mock-cell light glow">🐟</div>
+                <div class="mock-cell dark">🧴</div>
+                <div class="mock-cell light">🍞</div>
+                <div class="mock-cell crate">🕸</div>
+
+                <div class="mock-cell dark">👕</div>
+                <div class="mock-cell light glow">🐟</div>
+                <div class="mock-cell dark">🧶</div>
+                <div class="mock-cell light gen">⚙️</div>
+                <div class="mock-cell dark gen">🧵</div>
+
+                <div class="mock-cell light">💎</div>
+                <div class="mock-cell dark">🥫</div>
+                <div class="mock-cell light">🥾</div>
+                <div class="mock-cell dark">🥫</div>
+                <div class="mock-cell crate">🪵</div>
+
+                <div class="mock-cell crate">🕸</div>
+                <div class="mock-cell light">🔋</div>
+                <div class="mock-cell dark">🪙</div>
+                <div class="mock-cell light">🐚</div>
+                <div class="mock-cell crate">🪵</div>
+              </div>
+              <div class="mock-bottom">
+                <span>📦 Kho Chứa</span>
+                <span>Thử bấm bong bóng nổi ↗</span>
+                <span>🏠 Quê Hương</span>
+              </div>
+
+              <!-- Interactive Messenger Bubble -->
+              <div class="demo-bubble" id="demo-bubble" title="Bấm để mở bảng điều khiển nổi">
+                <div class="demo-badge" id="demo-badge">+18</div>
+                <div class="b-ico" id="demo-ico">🌊</div>
+                <div class="b-sub" id="demo-sub">AUTO</div>
+              </div>
+
+              <!-- Interactive Expanded Floating Panel -->
+              <div class="demo-panel" id="demo-panel">
+                <div class="dp-top">
+                  <button type="button" class="dp-btn run" id="dp-run">▶ Chạy</button>
+                  <button type="button" class="dp-btn once" id="dp-once">1×</button>
+                  <button type="button" class="dp-btn stop" id="dp-stop">⏹ Dừng</button>
+                  <span class="dp-shield">🔒0KC</span>
+                  <button type="button" class="dp-btn min" id="dp-min">−</button>
+                </div>
+                <div class="dp-grid">
+                  <button type="button" class="dp-mode on-merge" data-mode="merge">🧩 Hợp nhất ✓</button>
+                  <button type="button" class="dp-mode on-prod" data-mode="prod">🏭 Sản xuất ✓</button>
+                  <button type="button" class="dp-mode" data-mode="salv">🤿 Trục vớt</button>
+                  <button type="button" class="dp-mode" data-mode="trash">🧹 Nhặt rác</button>
+                </div>
+                <div class="dp-status" id="dp-status">Sẵn sàng • Bấm ▶ Chạy để xem mô phỏng</div>
+              </div>
+            </div>
+          </div>
+          <div class="demo-hint">👆 Bấm vào bong bóng tròn trên màn hình mẫu để thử mở rộng/thu gọn!</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="tinh-nang">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-kicker">Kho Vũ Khí Tự Động Hóa</div>
+          <h2>5 Chức Năng Cày Game Trong 1 App</h2>
+          <p>Hoạt động hoàn toàn trực tiếp trên điện thoại thông qua Trợ Năng &amp; Đọc Màn Hình, không cần cắm máy tính.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feat-card chamfer">
+            <div class="feat-icon">🧩</div>
+            <h3>Auto Hợp Nhất (Merge-2 Turbo)</h3>
+            <p>Tự quét bảng 9×7, gộp nhiều cặp cùng lúc, ưu tiên mở mạng nhện gần thùng gỗ, giữ lại vật phẩm đơn hàng có dấu tích xanh và tự giao đơn hoàn chỉnh.</p>
+          </div>
+          <div class="feat-card chamfer">
+            <div class="feat-icon">🏭</div>
+            <h3>Auto Sản Xuất Nhà Máy</h3>
+            <p>Tự xoay vòng toàn bộ các nhà máy, nhận khay hàng hoàn thành, bỏ qua ô chữ đỏ thiếu nguyên liệu và tự học thêm nhà máy mới khi lên cấp.</p>
+          </div>
+          <div class="feat-card chamfer">
+            <div class="feat-icon">🌾</div>
+            <h3>Nông Trại &amp; Cảng Thương Mại</h3>
+            <p>Kéo liềm thu hoạch cây chín, gieo lại hạt giống tự động theo ô ưu tiên và tự giao hàng tại Cảng khi đủ vật phẩm.</p>
+          </div>
+          <div class="feat-card chamfer">
+            <div class="feat-icon">🤿</div>
+            <h3>Trục Vớt &amp; Nhặt Rác</h3>
+            <p>Hỗ trợ chế độ Tàu Lặn Trục Vớt, Tàu Nhặt Rác và thu gom rác nổi quanh căn cứ chỉ với một công tắc trên thanh nổi.</p>
+          </div>
+          <div class="feat-card chamfer">
+            <div class="feat-icon">🛡️</div>
+            <h3>Tường Lửa 0 Kim Cương</h3>
+            <p>Khóa cứng tọa độ thanh Kim Cương, Giỏ Hàng, Tăng Tốc (>>) và tự phanh khẩn cấp ngay khi màn hình tối lại hoặc hiện popup lạ.</p>
+          </div>
+          <div class="feat-card chamfer">
+            <div class="feat-icon">🚀</div>
+            <h3>Cập Nhật OTA Trực Tiếp</h3>
+            <p>Tích hợp sẵn link kiểm tra phiên bản mới từ <strong>h-edutech.io.vn</strong>, tự tải APK có kiểm tra SHA-256 và cài đè không mất cài đặt.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Setup Guide -->
+    <section id="cai-dat">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-kicker">Triển Khai Trong 60 Giây</div>
+          <h2>Hướng Dẫn Cài Đặt &amp; Cấp Quyền</h2>
+          <p>Chọn dòng máy của bạn để xem đúng thao tác bật Trợ Năng và Bong Bóng Nổi ổn định nhất.</p>
+        </div>
+
+        <div class="guide-wrap chamfer">
+          <div class="brand-tabs">
+            <button type="button" class="brand-tab active" data-brand="miui">Xiaomi / Redmi / POCO (MIUI)</button>
+            <button type="button" class="brand-tab" data-brand="samsung">Samsung (One UI)</button>
+            <button type="button" class="brand-tab" data-brand="oppo">OPPO / Realme / Vivo</button>
+          </div>
+
+          <div class="steps-grid" id="guide-steps"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Release & Verification Section -->
+    <section id="phien-ban">
+      <div class="container">
+        <div class="release-card chamfer">
+          <div>
+            <div class="sec-kicker">Bản Phát Hành Chính Thức</div>
+            <h2>Thế Giới Nước Tool <span id="rel-ver-title">v5.1.0</span></h2>
+            <div class="rel-meta">
+              <span class="rel-tag" id="rel-build">Build #10</span>
+              <span class="rel-tag" id="rel-size">2.58 MB</span>
+              <span class="rel-tag">Android 8.0+ (API 26+)</span>
+              <span class="rel-tag">Signed Release APK</span>
+            </div>
+            <ul class="changelog-list" id="rel-changelog">
+              <li>Bản phát hành Release APK ký khóa cố định (cập nhật đè không mất cấu hình).</li>
+              <li>Tích hợp tự động cập nhật trong app (OTA) qua <code>h-edutech.io.vn</code>.</li>
+              <li>Hỗ trợ Auto Hợp Nhất (Merge-2 Turbo) + Bong bóng nổi kiểu Messenger.</li>
+            </ul>
+            <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-primary chamfer js-apk-link" download>
+              ⬇ TẢI FILE CÀI ĐẶT APK
+            </a>
+          </div>
+
+          <div>
+            <div class="sec-kicker" style="margin-bottom: 6px;">Xác Thực Toàn Vẹn File (SHA-256)</div>
+            <div class="sha-box" id="rel-sha256">401f93251b3136f303514cd9e9b3e5b841672ea3e6a8c5a88768468f8b5d11d3</div>
+            <button type="button" class="btn-copy" id="rel-copy-btn">📋 Sao chép mã SHA-256</button>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 12px;">
+              App đã gắn sẵn link OTA <code style="color: #7dd3fc;">https://h-edutech.io.vn/version.json</code>.
+              Khi có bản mới, mở app là tự báo cập nhật.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-kicker">Giải Đáp Nhanh</div>
+          <h2>Câu Hỏi Thường Gặp</h2>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item chamfer-sm">
+            <button type="button" class="faq-q">
+              <span>Tool có tự tiêu nhầm Kim Cương hay bấm mua gói nạp không?</span>
+              <span class="faq-arrow">▾</span>
+            </button>
+            <div class="faq-a">
+              Không. Bot dùng tường lửa tọa độ cứng ở tầng Trợ Năng (chặn toàn bộ thanh Kim Cương, Giỏ Hàng, nút Tăng Tốc và thanh bán phía dưới) và tự dừng khẩn cấp ngay lập tức nếu màn hình bị tối hoặc xuất hiện popup lạ (như popup Mua Thể Lực).
+            </div>
+          </div>
+
+          <div class="faq-item chamfer-sm">
+            <button type="button" class="faq-q">
+              <span>Khi có bản mới thì người dùng cập nhật như thế nào?</span>
+              <span class="faq-arrow">▾</span>
+            </button>
+            <div class="faq-a">
+              Mở app <strong>Thế Giới Nước Tool</strong> (hoặc bấm nút phiên bản góc trên phải). App tự kiểm tra <code>https://h-edutech.io.vn/version.json</code>, tải bản mới có kiểm tra SHA-256 và cài đè trực tiếp mà không mất cài đặt cũ.
+            </div>
+          </div>
+
+          <div class="faq-item chamfer-sm">
+            <button type="button" class="faq-q">
+              <span>Tại sao máy Xiaomi/Redmi hay báo "MIUI tạm ngắt Trợ năng"?</span>
+              <span class="faq-arrow">▾</span>
+            </button>
+            <div class="faq-a">
+              Do MIUI tự đóng dịch vụ nền để tiết kiệm pin. Bạn chỉ cần bật thêm quyền <strong>Hiển thị cửa sổ pop-up khi chạy ở chế độ nền</strong> trong Thông tin ứng dụng, khóa app trong trình đa nhiệm và đặt Tiết kiệm pin thành <strong>Không hạn chế</strong>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p><strong>Thế Giới Nước Tool</strong> • Phát hành chính thức tại <a href="https://h-edutech.io.vn">h-edutech.io.vn</a></p>
+      <p style="margin-top: 6px; font-size: 0.78rem;">Công cụ hỗ trợ tự động hóa thao tác trên thiết bị Android cá nhân. Luôn tải APK từ nguồn chính thức h-edutech.io.vn.</p>
+    </div>
+  </footer>
+
+  <script>
+    // 1. Ocean Bioluminescent Particle Canvas
+    (function initCanvas() {
+      const canvas = document.getElementById('ocean-bg');
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0;
+      const particles = [];
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+      for (let i = 0; i < 42; i++) {
+        particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 2.2 + 0.8,
+          vy: -(Math.random() * 0.45 + 0.15),
+          vx: (Math.random() - 0.5) * 0.25,
+          a: Math.random() * 0.5 + 0.2
+        });
+      }
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+          if (p.x < -10) p.x = w + 10;
+          if (p.x > w + 10) p.x = -10;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(0, 229, 255, ${p.a})`;
+          ctx.fill();
+        }
+        requestAnimationFrame(tick);
+      }
+      tick();
+    })();
+
+    // 2. Interactive Messenger Bubble Demo inside Phone Mockup
+    (function initBubbleDemo() {
+      const bubble = document.getElementById('demo-bubble');
+      const panel = document.getElementById('demo-panel');
+      const btnRun = document.getElementById('dp-run');
+      const btnOnce = document.getElementById('dp-once');
+      const btnStop = document.getElementById('dp-stop');
+      const btnMin = document.getElementById('dp-min');
+      const ico = document.getElementById('demo-ico');
+      const sub = document.getElementById('demo-sub');
+      const status = document.getElementById('dp-status');
+      const badge = document.getElementById('demo-badge');
+      let workCount = 18;
+      let timer = null;
+
+      bubble.addEventListener('click', () => {
+        bubble.style.display = 'none';
+        panel.classList.add('open');
+      });
+      btnMin.addEventListener('click', () => {
+        panel.classList.remove('open');
+        bubble.style.display = 'flex';
+      });
+
+      function setRunning(on) {
+        if (on) {
+          btnRun.style.display = 'none';
+          btnOnce.style.display = 'none';
+          btnStop.style.display = 'inline-block';
+          bubble.classList.add('running');
+          ico.textContent = '🧩';
+          sub.textContent = 'CHẠY';
+          status.textContent = '🧩 Đang gộp Hợp Nhất Turbo • Bảo vệ 0KC';
+          panel.classList.remove('open');
+          bubble.style.display = 'flex';
+          clearInterval(timer);
+          timer = setInterval(() => {
+            workCount++;
+            badge.textContent = workCount > 99 ? '99+' : `+${workCount}`;
+          }, 950);
+        } else {
+          clearInterval(timer);
+          btnRun.style.display = 'inline-block';
+          btnOnce.style.display = 'inline-block';
+          btnStop.style.display = 'none';
+          bubble.classList.remove('running');
+          ico.textContent = '🌊';
+          sub.textContent = 'AUTO';
+          status.textContent = 'Đã dừng an toàn • Sẵn sàng';
+        }
+      }
+
+      btnRun.addEventListener('click', () => setRunning(true));
+      btnOnce.addEventListener('click', () => {
+        workCount += 3;
+        badge.textContent = workCount > 99 ? '99+' : `+${workCount}`;
+        status.textContent = '✓ Xong 1 vòng (+3 thao tác • 0 Kim Cương)';
+      });
+      btnStop.addEventListener('click', () => setRunning(false));
+
+      const modeClasses = {
+        merge: 'on-merge',
+        prod: 'on-prod',
+        salv: 'on-salv',
+        trash: 'on-trash',
+      };
+      const baseLabels = {
+        merge: '🧩 Hợp nhất',
+        prod: '🏭 Sản xuất',
+        salv: '🤿 Trục vớt',
+        trash: '🧹 Nhặt rác',
+      };
+      document.querySelectorAll('.dp-mode').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const m = btn.dataset.mode;
+          const cls = modeClasses[m];
+          const active = btn.classList.toggle(cls);
+          btn.textContent = active ? `${baseLabels[m]} ✓` : baseLabels[m];
+          status.textContent = `${baseLabels[m]}: ${active ? 'ĐÃ BẬT' : 'ĐÃ TẮT'}`;
+        });
+      });
+    })();
+
+    // 3. Interactive Brand Setup Tabs
+    (function initBrandTabs() {
+      const guides = {
+        miui: [
+          { num: 'Bước 01', title: 'Cài đặt File APK', desc: 'Tải APK → mở bằng Quản lý tệp → cho phép "Cài đặt ứng dụng không rõ nguồn gốc" (chờ đếm 10s của MIUI rồi bấm OK).' },
+          { num: 'Bước 02', title: 'Cấp 3 Quyền Trong App', desc: 'Bấm Trợ Năng (Ứng dụng đã tải xuống → Thế Giới Nước Tool), Thanh Nổi (Hiển thị trên ứng dụng khác) và Đọc Màn Hình.' },
+          { num: 'Bước 03', title: 'Giữ Chạy Ổn Định Trên MIUI', desc: 'Vào Thông tin ứng dụng → Quyền khác → bật "Hiển thị cửa sổ pop-up khi chạy nền" và đặt Tiết kiệm pin = Không hạn chế.' }
+        ],
+        samsung: [
+          { num: 'Bước 01', title: 'Cài Đặt APK Chính Thức', desc: 'Mở file .apk vừa tải → chọn Cài đặt. Nếu Play Protect hỏi, chọn "Chi tiết khác" → "Vẫn cài đặt".' },
+          { num: 'Bước 02', title: 'Bật Quyền Trợ Năng', desc: 'Trong app bấm chip "Trợ năng" → Dịch vụ đã cài đặt → bật Thế Giới Nước Tool.' },
+          { num: 'Bước 03', title: 'Bật Bong Bóng Nổi & Chạy', desc: 'Bật "Xuất hiện trên cùng" → bấm "Bật Thanh Nổi" → Mở Game rồi chạm bong bóng để bật Auto.' }
+        ],
+        oppo: [
+          { num: 'Bước 01', title: 'Cài Từ Trình Quản Lý Tệp', desc: 'Tải file APK → bấm Cài đặt và cấp quyền cho trình duyệt / tệp tin được phép cài gói.' },
+          { num: 'Bước 02', title: 'Bật Trợ Năng & Cửa Sổ Nổi', desc: 'Mở Thế Giới Nước Tool → bật quyền Trợ năng và quyền Cửa sổ nổi trong phần Quản lý ứng dụng.' },
+          { num: 'Bước 03', title: 'Khóa Đa Nhiệm', desc: 'Kéo xuống thẻ Thế Giới Nước Tool trong màn hình đa nhiệm để khóa app, tránh ColorOS tự đóng dịch vụ nền.' }
+        ]
+      };
+      const container = document.getElementById('guide-steps');
+      function render(key) {
+        container.innerHTML = guides[key].map((s) => `
+          <div class="step-box chamfer-sm">
+            <div class="step-num">${s.num}</div>
+            <h4>${s.title}</h4>
+            <p>${s.desc}</p>
+          </div>
+        `).join('');
+      }
+      document.querySelectorAll('.brand-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.brand-tab').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          render(btn.dataset.brand);
+        });
+      });
+      render('miui');
+    })();
+
+    // 4. FAQ Accordion
+    document.querySelectorAll('.faq-q').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        btn.parentElement.classList.toggle('open');
+      });
+    });
+
+    // 5. Hydrate Live Manifest from ./version.json + Copy SHA-256
+    (function hydrateVersion() {
+      let currentSha = document.getElementById('rel-sha256').textContent.trim();
+
+      function copySha(btn, originalText) {
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(currentSha).then(() => {
+          btn.textContent = '✓ Đã sao chép SHA-256!';
+          setTimeout(() => { btn.textContent = originalText; }, 1800);
+        });
+      }
+
+      document.getElementById('rel-copy-btn').addEventListener('click', (e) => {
+        copySha(e.currentTarget, '📋 Sao chép mã SHA-256');
+      });
+      document.getElementById('hero-hash-btn').addEventListener('click', () => {
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(currentSha).then(() => {
+          const shortEl = document.getElementById('hero-hash-short');
+          const old = shortEl.textContent;
+          shortEl.textContent = 'Đã sao chép!';
+          setTimeout(() => { shortEl.textContent = old; }, 1600);
+        });
+      });
+
+      fetch('./version.json', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !data.versionName) return;
+          const verTag = `v${data.versionName}`;
+          document.getElementById('nav-version').textContent = verTag;
+          document.getElementById('hero-ver').textContent = verTag;
+          document.getElementById('rel-ver-title').textContent = verTag;
+          if (data.versionCode) {
+            document.getElementById('rel-build').textContent = `Build #${data.versionCode}`;
+          }
+          if (data.sizeBytes) {
+            const mb = (data.sizeBytes / (1024 * 1024)).toFixed(2) + ' MB';
+            document.getElementById('hero-size').textContent = mb;
+            document.getElementById('rel-size').textContent = mb;
+          }
+          if (data.apkUrl) {
+            const localOrRemote = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+              ? `./downloads/TheGioiNuocTool-v${data.versionName}.apk`
+              : data.apkUrl;
+            document.querySelectorAll('.js-apk-link').forEach((a) => {
+              a.setAttribute('href', localOrRemote);
+            });
+          }
+          if (data.sha256) {
+            currentSha = data.sha256;
+            document.getElementById('rel-sha256').textContent = data.sha256;
+            document.getElementById('hero-hash-short').textContent = `${data.sha256.slice(0, 8)}...${data.sha256.slice(-7)}`;
+          }
+          if (data.changelog) {
+            const lines = String(data.changelog)
+              .split(/\r?\n/)
+              .map((l) => l.replace(/^[-•*]\s*/, '').trim())
+              .filter(Boolean);
+            if (lines.length) {
+              const ul = document.getElementById('rel-changelog');
+              ul.innerHTML = lines.map((line) => {
+                const li = document.createElement('li');
+                li.textContent = line;
+                return li.outerHTML;
+              }).join('');
+            }
+          }
+        })
+        .catch(() => { /* Keep built-in fallback values on file:// */ });
+    })();
+  </script>
+</body>
+</html>
