@@ -8,7 +8,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://h-edutech.io.vn" />
   <meta property="og:title" content="Thế Giới Nước Tool — Auto Android Chính Thức" />
-  <meta property="og:description" content="Cày Hợp Nhất (Merge-2), Nhà Máy, Nông Trại, Trục Vớt &amp; Nhặt Rác trực tiếp trên Android. Tường lửa chống tiêu nhầm Kim Cương, bong bóng nổi tiện lợi." />
+  <meta property="og:description" content="Cày Hợp Nhất (Merge-2), Nhà Máy, Nông Trại, Trục Vớt &amp; Nhặt Rác trực tiếp trên Android. Tường lửa chống tiêu nhầm Kim Cương, bong bóng nổi kiểu Messenger." />
   <meta name="theme-color" content="#040b16" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2300e5ff'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4 L56 14 V31 C56 46 45 56 32 60 C19 56 8 46 8 31 V14 Z' fill='%23091629' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M18 35 Q25 27 32 35 T46 35' fill='none' stroke='%2300e5ff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='22' r='5' fill='%2322c55e'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,18 +17,16 @@
   <style>
     :root {
       --bg-abyss: #040b16;
-      --bg-deep: #081325;
-      --bg-card: rgba(11, 24, 45, 0.84);
-      --bg-panel: #0c1b33;
+      --bg-deep: #071224;
+      --bg-card: rgba(10, 22, 42, 0.86);
       --cyan: #00e5ff;
-      --cyan-soft: rgba(0, 229, 255, 0.16);
       --blue: #2563eb;
       --emerald: #22c55e;
       --amber: #f59e0b;
       --violet: #a855f7;
       --text-main: #f1f5f9;
       --text-muted: #94a3b8;
-      --border-glow: rgba(0, 229, 255, 0.28);
+      --border-glow: rgba(0, 229, 255, 0.25);
       --font-display: 'Chakra Petch', sans-serif;
       --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
@@ -38,14 +36,23 @@
     html { scroll-behavior: smooth; }
     body {
       font-family: var(--font-body);
-      background: radial-gradient(circle at 18% 12%, #0c2344 0%, var(--bg-abyss) 48%, #02060e 100%);
+      background-color: var(--bg-abyss);
       color: var(--text-main);
-      line-height: 1.6;
+      line-height: 1.62;
       overflow-x: hidden;
       min-height: 100vh;
     }
 
-    /* Ocean Sonar & Particle Canvas */
+    /* Full-bleed Ocean Key Art + Particle Canvas + Sonar Grid */
+    .hero-art-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(4, 11, 22, 0.90) 0%, rgba(4, 11, 22, 0.56) 52%, rgba(4, 11, 22, 0.34) 100%),
+        url('./assets/hero-ocean.svg') center top / cover no-repeat;
+    }
     #ocean-bg {
       position: fixed;
       inset: 0;
@@ -61,10 +68,10 @@
       z-index: 0;
       pointer-events: none;
       background-image:
-        linear-gradient(rgba(0, 229, 255, 0.035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 229, 255, 0.035) 1px, transparent 1px);
+        linear-gradient(rgba(0, 229, 255, 0.032) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.032) 1px, transparent 1px);
       background-size: 48px 48px;
-      mask-image: radial-gradient(circle at 50% 25%, black 35%, transparent 90%);
+      mask-image: radial-gradient(circle at 50% 24%, black 35%, transparent 92%);
     }
 
     .container {
@@ -76,46 +83,47 @@
       padding: 0 20px;
     }
 
-    /* Tactical Chamfer Helpers */
     .chamfer {
       clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
     }
     .chamfer-sm {
-      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+      clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
     }
 
     /* Sticky Navbar */
     .navbar {
       position: sticky;
       top: 0;
-      z-index: 50;
-      backdrop-filter: blur(14px);
-      background: rgba(4, 11, 22, 0.86);
-      border-bottom: 1px solid rgba(0, 229, 255, 0.18);
+      z-index: 60;
+      backdrop-filter: blur(16px);
+      background: rgba(4, 11, 22, 0.88);
+      border-bottom: 1px solid rgba(0, 229, 255, 0.2);
     }
     .nav-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
       height: 68px;
-      gap: 14px;
+      gap: 12px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 11px;
+      gap: 10px;
       text-decoration: none;
       color: var(--text-main);
+      min-width: 0;
     }
     .brand-title {
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 1.05rem;
-      letter-spacing: 0.06em;
+      font-size: 1rem;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
       display: flex;
       align-items: center;
       gap: 8px;
+      white-space: nowrap;
     }
     .ver-pill {
       font-family: var(--font-mono);
@@ -123,52 +131,85 @@
       padding: 2px 8px;
       border-radius: 999px;
       background: rgba(0, 229, 255, 0.14);
-      border: 1px solid rgba(0, 229, 255, 0.45);
+      border: 1px solid rgba(0, 229, 255, 0.48);
       color: var(--cyan);
     }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 22px;
+      gap: 20px;
     }
     .nav-links a {
       color: var(--text-muted);
       text-decoration: none;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 600;
       transition: color 0.2s;
+      white-space: nowrap;
     }
-    .nav-links a:hover { color: var(--cyan); }
+    .nav-links a:hover, .nav-links a.active { color: var(--cyan); }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .btn-nav {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 9px 18px;
+      padding: 9px 17px;
       background: linear-gradient(135deg, #00e5ff, #2563eb);
       color: #03101f;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 0.85rem;
-      letter-spacing: 0.05em;
+      font-size: 0.84rem;
+      letter-spacing: 0.04em;
       text-decoration: none;
-      border: none;
-      cursor: pointer;
       box-shadow: 0 0 22px rgba(0, 229, 255, 0.35);
       transition: transform 0.18s, box-shadow 0.18s;
+      white-space: nowrap;
     }
     .btn-nav:hover {
       transform: translateY(-1px);
       box-shadow: 0 0 30px rgba(0, 229, 255, 0.58);
     }
+    .hamburger {
+      display: none;
+      background: rgba(15, 29, 53, 0.9);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      color: #e2e8f0;
+      width: 38px;
+      height: 38px;
+      font-size: 1.2rem;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .mobile-drawer {
+      display: none;
+      flex-direction: column;
+      background: rgba(6, 15, 30, 0.98);
+      border-bottom: 1px solid rgba(0, 229, 255, 0.24);
+      padding: 10px 20px 14px;
+      gap: 8px;
+    }
+    .mobile-drawer.open { display: flex; }
+    .mobile-drawer a {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .mobile-drawer a:last-child { border-bottom: none; }
 
     /* Hero Section */
-    .hero {
-      padding: 46px 0 56px;
-    }
+    .hero { padding: 44px 0 58px; }
     .hero-grid {
       display: grid;
       grid-template-columns: 1.12fr 0.88fr;
-      gap: 42px;
+      gap: 44px;
       align-items: center;
     }
     .shield-tag {
@@ -176,8 +217,8 @@
       align-items: center;
       gap: 8px;
       padding: 6px 14px;
-      background: rgba(34, 197, 94, 0.12);
-      border: 1px solid rgba(34, 197, 94, 0.48);
+      background: rgba(34, 197, 94, 0.13);
+      border: 1px solid rgba(34, 197, 94, 0.5);
       color: #86efac;
       font-family: var(--font-display);
       font-size: 0.78rem;
@@ -200,12 +241,13 @@
     }
     h1 {
       font-family: var(--font-display);
-      font-size: clamp(2.05rem, 4.1vw, 3.25rem);
-      line-height: 1.12;
+      font-size: clamp(1.68rem, 3.2vw, 2.72rem);
+      line-height: 1.15;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.012em;
       margin-bottom: 18px;
+      text-wrap: balance;
     }
     .grad-text {
       background: linear-gradient(92deg, #ffffff 10%, #00e5ff 55%, #60a5fa 95%);
@@ -215,27 +257,28 @@
     }
     .hero-sub {
       color: #cbd5e1;
-      font-size: 1.03rem;
-      max-width: 570px;
-      margin-bottom: 26px;
+      font-size: 1.02rem;
+      max-width: 575px;
+      margin-bottom: 24px;
     }
     .hero-actions {
       display: flex;
       flex-wrap: wrap;
       gap: 14px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .btn-primary {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      padding: 15px 28px;
+      justify-content: center;
+      gap: 9px;
+      padding: 14px 26px;
       background: linear-gradient(135deg, #00e5ff 0%, #0284c7 55%, #2563eb 100%);
       color: #03101f;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 1rem;
-      letter-spacing: 0.05em;
+      font-size: 0.98rem;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
       text-decoration: none;
       border: none;
@@ -245,19 +288,27 @@
     }
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 12px 38px rgba(0, 229, 255, 0.55);
+      box-shadow: 0 12px 38px rgba(0, 229, 255, 0.56);
+    }
+    .btn-meta {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 600;
+      letter-spacing: 0;
+      opacity: 0.92;
     }
     .btn-secondary {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
-      padding: 14px 22px;
+      padding: 13px 22px;
       background: rgba(15, 29, 53, 0.9);
       color: #e2e8f0;
-      border: 1px solid rgba(0, 229, 255, 0.35);
+      border: 1px solid rgba(0, 229, 255, 0.36);
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 0.94rem;
+      font-size: 0.92rem;
       text-transform: uppercase;
       text-decoration: none;
       cursor: pointer;
@@ -273,13 +324,13 @@
       align-items: center;
       gap: 8px;
       padding: 6px 12px;
-      background: rgba(8, 19, 37, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(8, 19, 37, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.26);
       border-radius: 6px;
       font-family: var(--font-mono);
       font-size: 0.74rem;
       color: var(--text-muted);
-      margin-bottom: 26px;
+      margin-bottom: 24px;
       cursor: pointer;
       transition: border-color 0.2s, color 0.2s;
     }
@@ -295,13 +346,13 @@
     }
     .kpi-card {
       background: var(--bg-card);
-      border: 1px solid rgba(0, 229, 255, 0.2);
+      border: 1px solid rgba(0, 229, 255, 0.22);
       padding: 12px 10px;
       text-align: center;
     }
     .kpi-val {
       font-family: var(--font-display);
-      font-size: 1.25rem;
+      font-size: 1.24rem;
       font-weight: 700;
       color: var(--cyan);
     }
@@ -311,7 +362,7 @@
       margin-top: 2px;
     }
 
-    /* Interactive Phone Mockup */
+    /* Interactive Phone Simulator with Real Board Preview */
     .phone-stage {
       display: flex;
       flex-direction: column;
@@ -319,122 +370,133 @@
     }
     .phone-shell {
       position: relative;
-      width: 320px;
+      width: 288px;
       max-width: 100%;
-      background: linear-gradient(160deg, #162642, #070f1d);
-      border-radius: 34px;
-      padding: 12px;
-      border: 2px solid rgba(0, 229, 255, 0.35);
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72), 0 0 42px rgba(0, 229, 255, 0.16);
+      background: linear-gradient(160deg, #1a2d4d, #060d19);
+      border-radius: 36px;
+      padding: 11px;
+      border: 2px solid rgba(0, 229, 255, 0.42);
+      box-shadow: 0 26px 72px rgba(0, 0, 0, 0.78), 0 0 46px rgba(0, 229, 255, 0.18);
     }
     .phone-screen {
       position: relative;
-      background: linear-gradient(180deg, #162a4b 0%, #244775 35%, #376aa1 100%);
-      border-radius: 24px;
+      border-radius: 26px;
       overflow: hidden;
-      height: 540px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      width: 100%;
+      aspect-ratio: 1080 / 2340;
+      background: #0a1930;
       user-select: none;
+      touch-action: none;
     }
-    .mock-hud {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 12px;
-      background: rgba(7, 15, 30, 0.78);
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    .mock-hud span { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
-    .mock-orders {
-      display: flex;
-      gap: 8px;
-      padding: 10px 12px;
-      background: rgba(12, 27, 51, 0.55);
-    }
-    .mock-order {
-      flex: 1;
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 10px;
-      padding: 6px 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.74rem;
-      font-weight: 600;
-    }
-    .mock-order-ready {
-      background: rgba(34, 197, 94, 0.25);
-      border-color: #4ade80;
-      color: #dcfce7;
-    }
-    .mock-board {
-      margin: 10px 12px;
-      padding: 7px;
-      background: rgba(22, 46, 84, 0.72);
-      border: 2px solid #8ea8c8;
-      border-radius: 12px;
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 5px;
-    }
-    .mock-cell {
-      aspect-ratio: 1;
-      border-radius: 7px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.15rem;
-      position: relative;
-      transition: transform 0.22s;
-    }
-    .mock-cell.light { background: #6aa1e8; }
-    .mock-cell.dark { background: #588dd4; }
-    .mock-cell.crate { background: #8f7254; font-size: 0.95rem; opacity: 0.9; }
-    .mock-cell.gen { box-shadow: inset 0 0 0 2px #facc15; }
-    .mock-cell.glow { animation: mergeGlow 1.6s infinite alternate; }
-    @keyframes mergeGlow {
-      from { box-shadow: inset 0 0 0 2px rgba(0, 229, 255, 0.55); }
-      to { box-shadow: inset 0 0 0 2px #4ade80; }
-    }
-    .mock-bottom {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      display: flex;
-      justify-content: space-between;
-      padding: 10px 12px;
-      background: rgba(7, 15, 30, 0.78);
-      font-size: 0.72rem;
-      color: #cbd5e1;
+    .phone-screen img.real-board {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
     }
 
-    /* Interactive Messenger Bubble Overlay Inside Mockup */
+    /* Clickable 0-Diamond Firewall Demo Hotspot over Top HUD */
+    .diamond-hotspot {
+      position: absolute;
+      top: 0;
+      left: 36%;
+      right: 0;
+      height: 8.5%;
+      z-index: 4;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 10px;
+    }
+    .diamond-hotspot:hover::after {
+      content: "Thử chạm vùng KC";
+      font-size: 0.56rem;
+      font-weight: 700;
+      background: rgba(34, 197, 94, 0.92);
+      color: #031509;
+      padding: 2px 6px;
+      border-radius: 99px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    .firewall-alert {
+      position: absolute;
+      top: 10%;
+      left: 10px;
+      right: 10px;
+      z-index: 8;
+      background: rgba(20, 83, 45, 0.96);
+      border: 1.5px solid #4ade80;
+      border-radius: 10px;
+      padding: 8px 10px;
+      color: #dcfce7;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+      display: none;
+    }
+    .firewall-alert.show { display: block; animation: popIn 0.16s ease-out; }
+
+    /* Live Merge Trajectory Canvas inside Phone */
+    #demo-fx {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* Live Telemetry Strip at Bottom of Phone */
+    .phone-telemetry {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 8%;
+      z-index: 4;
+      background: rgba(4, 11, 22, 0.9);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: #7dd3fc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .phone-telemetry.show { opacity: 1; }
+
+    /* Draggable Messenger Bubble */
     .demo-bubble {
       position: absolute;
       top: 44px;
-      left: 10px;
-      width: 54px;
-      height: 54px;
+      left: 6px;
+      width: 50px;
+      height: 50px;
       border-radius: 50%;
-      background: rgba(11, 23, 42, 0.96);
+      background: rgba(10, 20, 38, 0.96);
       border: 2.5px solid var(--cyan);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 229, 255, 0.45);
-      transition: transform 0.18s;
-      z-index: 5;
+      cursor: grab;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), 0 0 18px rgba(0, 229, 255, 0.5);
+      z-index: 6;
+      transition: border-color 0.2s, box-shadow 0.2s;
     }
-    .demo-bubble.running { border-color: #a855f7; box-shadow: 0 0 20px rgba(168, 85, 247, 0.65); }
-    .demo-bubble:hover { transform: scale(1.07); }
-    .demo-bubble .b-ico { font-size: 1.15rem; line-height: 1; }
-    .demo-bubble .b-sub { font-size: 0.55rem; font-weight: 700; color: var(--cyan); font-family: var(--font-display); margin-top: 2px; }
+    .demo-bubble:active { cursor: grabbing; }
+    .demo-bubble.running {
+      border-color: #a855f7;
+      box-shadow: 0 0 22px rgba(168, 85, 247, 0.72);
+    }
+    .demo-bubble .b-ico { font-size: 1.05rem; line-height: 1; }
+    .demo-bubble .b-sub { font-size: 0.52rem; font-weight: 700; color: var(--cyan); font-family: var(--font-display); margin-top: 2px; }
     .demo-bubble.running .b-sub { color: #d8b4fe; }
     .demo-badge {
       position: absolute;
@@ -442,7 +504,7 @@
       right: -4px;
       background: #16a34a;
       color: #fff;
-      font-size: 0.6rem;
+      font-size: 0.58rem;
       font-weight: 700;
       padding: 1px 5px;
       border-radius: 99px;
@@ -451,15 +513,15 @@
 
     .demo-panel {
       position: absolute;
-      top: 52px;
-      left: 10px;
-      right: 10px;
-      background: rgba(10, 19, 36, 0.96);
+      top: 50px;
+      left: 8px;
+      right: 8px;
+      background: rgba(9, 18, 34, 0.97);
       border: 1.5px solid var(--cyan);
       border-radius: 14px;
-      padding: 9px;
-      z-index: 6;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+      padding: 8px;
+      z-index: 7;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.82);
       display: none;
     }
     .demo-panel.open { display: block; animation: popIn 0.18s ease-out; }
@@ -470,15 +532,15 @@
     .dp-top {
       display: flex;
       align-items: center;
-      gap: 5px;
-      margin-bottom: 7px;
+      gap: 4px;
+      margin-bottom: 6px;
     }
     .dp-btn {
       border: none;
-      border-radius: 7px;
-      padding: 5px 9px;
+      border-radius: 6px;
+      padding: 5px 8px;
       color: #fff;
-      font-size: 0.72rem;
+      font-size: 0.68rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -487,7 +549,7 @@
     .dp-btn.stop { background: #dc2626; display: none; }
     .dp-btn.min { background: #1e40af; margin-left: auto; }
     .dp-shield {
-      font-size: 0.62rem;
+      font-size: 0.6rem;
       font-weight: 700;
       color: #86efac;
       background: #14532d;
@@ -499,15 +561,15 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 5px;
-      margin-bottom: 7px;
+      margin-bottom: 6px;
     }
     .dp-mode {
       border: 1px solid #475569;
       background: #1e293b;
       color: #94a3b8;
-      border-radius: 7px;
+      border-radius: 6px;
       padding: 5px 4px;
-      font-size: 0.68rem;
+      font-size: 0.66rem;
       font-weight: 700;
       cursor: pointer;
       text-align: center;
@@ -516,29 +578,55 @@
     .dp-mode.on-prod { background: #15803d; border-color: #86efac; color: #fff; }
     .dp-mode.on-salv { background: #0e7490; border-color: #67e8f9; color: #fff; }
     .dp-mode.on-trash { background: #b45309; border-color: #fcd34d; color: #fff; }
+    .dp-speed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .dp-speed-btn {
+      flex: 1;
+      background: #312e81;
+      border: 1px solid #818cf8;
+      color: #e0e7ff;
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 0.64rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
     .dp-status {
-      background: #040b16;
+      background: #030812;
       border: 1px solid #1e3a8a;
-      border-radius: 7px;
+      border-radius: 6px;
       padding: 5px 7px;
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       color: #e2e8f0;
     }
     .demo-hint {
       margin-top: 10px;
-      font-size: 0.8rem;
+      font-size: 0.79rem;
       color: var(--cyan);
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      text-align: center;
+      max-width: 300px;
     }
 
-    /* Section Headers */
+    /* Sections & Reveal */
     section { padding: 54px 0; }
+    .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.55s ease, transform 0.55s ease;
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
     .sec-head {
       text-align: center;
-      max-width: 680px;
-      margin: 0 auto 36px;
+      max-width: 700px;
+      margin: 0 auto 34px;
     }
     .sec-kicker {
       font-family: var(--font-display);
@@ -551,14 +639,15 @@
     }
     h2 {
       font-family: var(--font-display);
-      font-size: clamp(1.6rem, 3vw, 2.25rem);
+      font-size: clamp(1.55rem, 3vw, 2.2rem);
       text-transform: uppercase;
       letter-spacing: 0.03em;
       margin-bottom: 10px;
+      text-wrap: balance;
     }
     .sec-head p { color: var(--text-muted); font-size: 0.96rem; }
 
-    /* Feature Arsenal Grid */
+    /* Features Arsenal */
     .features-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -566,10 +655,9 @@
     }
     .feat-card {
       background: var(--bg-card);
-      border: 1px solid rgba(0, 229, 255, 0.2);
+      border: 1px solid rgba(0, 229, 255, 0.22);
       padding: 22px;
       transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
-      position: relative;
     }
     .feat-card:hover {
       transform: translateY(-4px);
@@ -588,11 +676,157 @@
     }
     .feat-card h3 {
       font-family: var(--font-display);
-      font-size: 1.1rem;
+      font-size: 1.08rem;
       margin-bottom: 8px;
       color: #fff;
     }
     .feat-card p { font-size: 0.89rem; color: var(--text-muted); }
+
+    /* Interactive Real App UI Preview */
+    .app-ui-wrap {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.26);
+      padding: 26px;
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 28px;
+      align-items: center;
+    }
+    .app-frame {
+      background: #0f172a;
+      border: 1.5px solid rgba(56, 189, 248, 0.35);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+    }
+    .app-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .app-hdr-title {
+      font-weight: 700;
+      color: #38bdf8;
+      font-size: 0.98rem;
+    }
+    .app-shield-mini {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #86efac;
+      background: #14532d;
+      border: 1px solid #22c55e;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .app-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: #1e293b;
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .app-tab-btn {
+      border: none;
+      border-radius: 7px;
+      padding: 7px 6px;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .app-tab-btn.active { background: #2563eb; color: #fff; }
+    .app-tab-pane { display: none; }
+    .app-tab-pane.active { display: block; }
+    .app-perms {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .app-perm {
+      background: #14532d;
+      color: #86efac;
+      text-align: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 5px 4px;
+      border-radius: 7px;
+    }
+    .app-card-inner {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+    }
+    .app-log-box {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: #cbd5e1;
+      line-height: 1.55;
+      min-height: 185px;
+    }
+
+    /* Performance & 3-Layer Shield */
+    .perf-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+    }
+    .perf-box {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 229, 255, 0.24);
+      padding: 24px;
+    }
+    .bar-row { margin-bottom: 16px; }
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .bar-track {
+      height: 12px;
+      background: rgba(15, 29, 53, 0.95);
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 1s ease;
+    }
+    .shield-layer {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 10px 12px;
+      background: rgba(6, 15, 30, 0.85);
+      border: 1px solid rgba(34, 197, 94, 0.25);
+      margin-bottom: 10px;
+    }
+    .shield-layer:last-child { margin-bottom: 0; }
+    .shield-num {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #4ade80;
+      background: rgba(20, 83, 45, 0.85);
+      padding: 3px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
 
     /* Brand Setup Tabs */
     .guide-wrap {
@@ -614,7 +848,7 @@
       color: var(--text-muted);
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       text-transform: uppercase;
       cursor: pointer;
       transition: all 0.2s;
@@ -631,7 +865,7 @@
       gap: 16px;
     }
     .step-box {
-      background: rgba(6, 15, 30, 0.86);
+      background: rgba(6, 15, 30, 0.88);
       border: 1px solid rgba(56, 189, 248, 0.22);
       padding: 18px;
     }
@@ -647,25 +881,25 @@
     .step-box h4 { font-size: 1rem; margin-bottom: 8px; }
     .step-box p { font-size: 0.87rem; color: var(--text-muted); }
 
-    /* Release Verification Panel */
+    /* Release Verification + Scannable QR */
     .release-card {
       background: linear-gradient(145deg, rgba(10, 25, 48, 0.94), rgba(6, 14, 28, 0.96));
-      border: 1px solid rgba(0, 229, 255, 0.34);
+      border: 1px solid rgba(0, 229, 255, 0.35);
       padding: 28px;
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
+      grid-template-columns: 1.18fr 0.82fr;
       gap: 28px;
       align-items: center;
     }
     .rel-meta {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       margin: 12px 0 16px;
     }
     .rel-tag {
       font-family: var(--font-mono);
-      font-size: 0.78rem;
+      font-size: 0.77rem;
       padding: 4px 10px;
       background: rgba(0, 229, 255, 0.1);
       border: 1px solid rgba(0, 229, 255, 0.3);
@@ -689,20 +923,44 @@
       left: 0;
       color: var(--cyan);
     }
+    .verify-side {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .qr-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(4, 11, 22, 0.85);
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      padding: 12px;
+      border-radius: 10px;
+    }
+    .qr-box {
+      background: #ffffff;
+      padding: 6px;
+      border-radius: 8px;
+      width: 92px;
+      height: 92px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+    .qr-box svg { width: 100%; height: 100%; display: block; }
     .sha-box {
       background: #030812;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      padding: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      padding: 11px;
       border-radius: 8px;
       font-family: var(--font-mono);
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       word-break: break-all;
       color: #93c5fd;
-      margin-bottom: 12px;
     }
     .btn-copy {
       padding: 8px 14px;
-      background: rgba(30, 58, 138, 0.65);
+      background: rgba(30, 58, 138, 0.7);
       border: 1px solid rgba(96, 165, 250, 0.45);
       color: #fff;
       font-family: var(--font-display);
@@ -710,10 +968,11 @@
       font-weight: 700;
       cursor: pointer;
       border-radius: 6px;
+      align-self: flex-start;
     }
-    .btn-copy:hover { background: rgba(37, 99, 235, 0.85); }
+    .btn-copy:hover { background: rgba(37, 99, 235, 0.9); }
 
-    /* FAQ Accordion */
+    /* FAQ */
     .faq-list {
       max-width: 820px;
       margin: 0 auto;
@@ -737,6 +996,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 12px;
       cursor: pointer;
     }
     .faq-a {
@@ -749,34 +1009,81 @@
     .faq-item.open .faq-arrow { transform: rotate(180deg); color: var(--cyan); }
     .faq-arrow { transition: transform 0.2s; }
 
-    /* Footer */
+    /* Toast & Sticky Mobile Bar */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(8, 22, 44, 0.96);
+      border: 1px solid var(--cyan);
+      color: #e0f2fe;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+      z-index: 90;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .mobile-sticky-cta {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 55;
+      background: rgba(4, 11, 22, 0.95);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(0, 229, 255, 0.3);
+      padding: 10px 14px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    @media (max-width: 768px) {
+      .mobile-sticky-cta.visible { display: flex; }
+    }
+
     footer {
       position: relative;
       z-index: 1;
       border-top: 1px solid rgba(0, 229, 255, 0.16);
-      background: rgba(3, 8, 16, 0.9);
-      padding: 28px 0;
+      background: rgba(3, 8, 16, 0.92);
+      padding: 30px 0 38px;
       text-align: center;
       color: var(--text-muted);
       font-size: 0.84rem;
     }
     footer a { color: var(--cyan); text-decoration: none; }
 
-    @media (max-width: 960px) {
-      .hero-grid, .release-card { grid-template-columns: 1fr; }
+    @media (max-width: 980px) {
+      .hero-grid, .release-card, .app-ui-wrap, .perf-grid { grid-template-columns: 1fr; }
       .features-grid, .steps-grid { grid-template-columns: 1fr 1fr; }
       .nav-links { display: none; }
+      .hamburger { display: inline-flex; }
     }
-    @media (max-width: 600px) {
+    @media (max-width: 640px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
       .features-grid, .steps-grid { grid-template-columns: 1fr; }
-      .hero { padding-top: 28px; }
-      .guide-wrap, .release-card { padding: 18px; }
-      .btn-primary, .btn-secondary { width: 100%; justify-content: center; }
+      .hero { padding-top: 26px; }
+      h1 { font-size: 1.52rem; }
+      .guide-wrap, .release-card, .app-ui-wrap, .perf-box { padding: 18px; }
+      .btn-primary, .btn-secondary { width: 100%; }
+      .navbar .ver-pill { display: none; }
+      .brand svg { width: 26px; height: 26px; flex-shrink: 0; }
+      .brand-title { font-size: 0.84rem; letter-spacing: 0.03em; }
+      .btn-nav { padding: 7px 11px; font-size: 0.76rem; }
+      footer { padding-bottom: 78px; }
     }
   </style>
 </head>
 <body>
+  <div class="hero-art-bg" aria-hidden="true"></div>
   <canvas id="ocean-bg" aria-hidden="true"></canvas>
   <div class="grid-overlay" aria-hidden="true"></div>
 
@@ -784,7 +1091,7 @@
   <header class="navbar">
     <div class="container nav-inner">
       <a href="#top" class="brand">
-        <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
           <defs>
             <linearGradient id="navShield" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="#00e5ff" />
@@ -800,21 +1107,33 @@
           <span class="ver-pill" id="nav-version">v5.1.0</span>
         </div>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Điều hướng chính">
         <a href="#tinh-nang">Tính Năng</a>
-        <a href="#cai-dat">Hướng Dẫn Cài</a>
+        <a href="#giao-dien-app">Giao Diện App</a>
+        <a href="#hieu-nang">Hiệu Năng</a>
+        <a href="#cai-dat">Cài Đặt</a>
         <a href="#phien-ban">Phiên Bản</a>
-        <a href="#faq">Hỏi Đáp</a>
       </nav>
-      <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-nav chamfer-sm js-apk-link" download>
-        <span>⬇</span> TẢI APK
-      </a>
+      <div class="nav-right">
+        <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-nav chamfer-sm js-apk-link" download>
+          <span>⬇</span> TẢI APK
+        </a>
+        <button type="button" class="hamburger chamfer-sm" id="mobile-menu-btn" aria-label="Mở menu">☰</button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="mobile-drawer">
+      <a href="#tinh-nang">Tính Năng Tự Động</a>
+      <a href="#giao-dien-app">Giao Diện App Thực Tế</a>
+      <a href="#hieu-nang">Tốc Độ &amp; Bảo Vệ 0 KC</a>
+      <a href="#cai-dat">Hướng Dẫn Cài 3 Bước</a>
+      <a href="#phien-ban">Tải Bản Phát Hành &amp; SHA-256</a>
+      <a href="#faq">Hỏi Đáp</a>
     </div>
   </header>
 
   <main id="top">
     <!-- Hero Section -->
-    <section class="hero">
+    <section class="hero" id="hero-sec">
       <div class="container hero-grid">
         <div>
           <div class="shield-tag chamfer-sm">
@@ -822,8 +1141,9 @@
             TƯỜNG LỬA 0 KIM CƯƠNG • ANDROID 8.0+
           </div>
           <h1>
-            CÀY GAME TỰ ĐỘNG<br />
-            <span class="grad-text">NHANH • MƯỢT • AN TOÀN</span>
+            AUTO CÀY GAME<br />
+            <span class="grad-text">THẾ GIỚI NƯỚC</span><br />
+            NHANH • MƯỢT • <span style="white-space: nowrap;">AN TOÀN</span>
           </h1>
           <p class="hero-sub">
             Ứng dụng cài trực tiếp trên Android dành riêng cho <strong>Thế Giới Nước Sinh Tồn</strong>:
@@ -833,7 +1153,8 @@
 
           <div class="hero-actions">
             <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-primary chamfer js-apk-link" id="hero-download-btn" download>
-              ⬇ TẢI <span id="hero-ver">v5.1.0</span> (<span id="hero-size">2.58 MB</span>)
+              <span>⬇ TẢI <span id="hero-ver">v5.1.0</span></span>
+              <span class="btn-meta">(<span id="hero-size">2.58 MB</span>)</span>
             </a>
             <a href="#cai-dat" class="btn-secondary chamfer">
               ⚙ HƯỚNG DẪN CÀI 3 BƯỚC
@@ -842,7 +1163,7 @@
 
           <div class="hash-strip" id="hero-hash-btn" title="Bấm để sao chép SHA-256">
             <span>🔐 SHA-256:</span>
-            <span id="hero-hash-short">401f9325...b5d11d3</span>
+            <span id="hero-hash-short">c7869adb...71e4d24</span>
             <span>📋 Sao chép</span>
           </div>
 
@@ -866,62 +1187,31 @@
           </div>
         </div>
 
-        <!-- Interactive Phone Mockup with Messenger Floating Bubble -->
+        <!-- Interactive Real-Game Phone Simulator -->
         <div class="phone-stage">
           <div class="phone-shell">
-            <div class="phone-screen">
-              <div class="mock-hud">
-                <span>⚡ 399</span>
-                <span>🖌 366</span>
-                <span>💎 16.72K</span>
-              </div>
-              <div class="mock-orders">
-                <div class="mock-order mock-order-ready">
-                  <span>🧴 +14</span><span>✔</span>
-                </div>
-                <div class="mock-order">
-                  <span>👕 🐟 +20</span><span>⏳</span>
-                </div>
-              </div>
-              <div class="mock-board" id="mock-board">
-                <div class="mock-cell crate">🪵</div>
-                <div class="mock-cell light glow">🐟</div>
-                <div class="mock-cell dark">🧴</div>
-                <div class="mock-cell light">🍞</div>
-                <div class="mock-cell crate">🕸</div>
+            <div class="phone-screen" id="phone-screen">
+              <img src="./assets/game-board-preview.jpg" alt="Màn hình chơi Hợp nhất Thế Giới Nước Sinh Tồn" class="real-board" />
+              <canvas id="demo-fx" aria-hidden="true"></canvas>
 
-                <div class="mock-cell dark">👕</div>
-                <div class="mock-cell light glow">🐟</div>
-                <div class="mock-cell dark">🧶</div>
-                <div class="mock-cell light gen">⚙️</div>
-                <div class="mock-cell dark gen">🧵</div>
-
-                <div class="mock-cell light">💎</div>
-                <div class="mock-cell dark">🥫</div>
-                <div class="mock-cell light">🥾</div>
-                <div class="mock-cell dark">🥫</div>
-                <div class="mock-cell crate">🪵</div>
-
-                <div class="mock-cell crate">🕸</div>
-                <div class="mock-cell light">🔋</div>
-                <div class="mock-cell dark">🪙</div>
-                <div class="mock-cell light">🐚</div>
-                <div class="mock-cell crate">🪵</div>
-              </div>
-              <div class="mock-bottom">
-                <span>📦 Kho Chứa</span>
-                <span>Thử bấm bong bóng nổi ↗</span>
-                <span>🏠 Quê Hương</span>
+              <!-- Interactive Diamond Firewall Test Zone -->
+              <div class="diamond-hotspot" id="diamond-hotspot" title="Bấm thử để kiểm tra tường lửa chống tiêu Kim Cương"></div>
+              <div class="firewall-alert" id="firewall-alert">
+                🛡️ TƯỜNG LỬA 0 KIM CƯƠNG ĐÃ CHẶN!<br />
+                <span style="font-weight: 400; font-size: 0.62rem;">Từ chối chạm vùng thanh Kim Cương / Cửa Hàng</span>
               </div>
 
-              <!-- Interactive Messenger Bubble -->
-              <div class="demo-bubble" id="demo-bubble" title="Bấm để mở bảng điều khiển nổi">
+              <!-- Live Simulated Telemetry -->
+              <div class="phone-telemetry" id="phone-telemetry">[Hợp Nhất] (2,4)→(2,5) MAD=2.1 • Trống=14</div>
+
+              <!-- Draggable Messenger Floating Bubble -->
+              <div class="demo-bubble" id="demo-bubble" title="Kéo để di chuyển hoặc bấm để mở bảng điều khiển">
                 <div class="demo-badge" id="demo-badge">+18</div>
                 <div class="b-ico" id="demo-ico">🌊</div>
                 <div class="b-sub" id="demo-sub">AUTO</div>
               </div>
 
-              <!-- Interactive Expanded Floating Panel -->
+              <!-- Expanded Floating Panel -->
               <div class="demo-panel" id="demo-panel">
                 <div class="dp-top">
                   <button type="button" class="dp-btn run" id="dp-run">▶ Chạy</button>
@@ -936,66 +1226,216 @@
                   <button type="button" class="dp-mode" data-mode="salv">🤿 Trục vớt</button>
                   <button type="button" class="dp-mode" data-mode="trash">🧹 Nhặt rác</button>
                 </div>
-                <div class="dp-status" id="dp-status">Sẵn sàng • Bấm ▶ Chạy để xem mô phỏng</div>
+                <div class="dp-speed-row">
+                  <button type="button" class="dp-speed-btn" id="dp-speed">⚡ Tốc độ: Turbo (3.7×)</button>
+                </div>
+                <div class="dp-status" id="dp-status">Sẵn sàng • Bấm ▶ Chạy để xem tự động gộp</div>
               </div>
             </div>
           </div>
-          <div class="demo-hint">👆 Bấm vào bong bóng tròn trên màn hình mẫu để thử mở rộng/thu gọn!</div>
+          <div class="demo-hint">👆 Kéo hoặc bấm bong bóng tròn • Hoặc chạm thanh Kim Cương phía trên để thử Tường Lửa!</div>
         </div>
       </div>
     </section>
 
     <!-- Features Section -->
-    <section id="tinh-nang">
+    <section id="tinh-nang" class="reveal">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">Kho Vũ Khí Tự Động Hóa</div>
           <h2>5 Chức Năng Cày Game Trong 1 App</h2>
-          <p>Hoạt động hoàn toàn trực tiếp trên điện thoại thông qua Trợ Năng &amp; Đọc Màn Hình, không cần cắm máy tính.</p>
+          <p>Chạy trực tiếp trên điện thoại bằng Trợ Năng &amp; Đọc Màn Hình, không cần cắm máy tính hay root máy.</p>
         </div>
 
         <div class="features-grid">
           <div class="feat-card chamfer">
             <div class="feat-icon">🧩</div>
             <h3>Auto Hợp Nhất (Merge-2 Turbo)</h3>
-            <p>Tự quét bảng 9×7, gộp nhiều cặp cùng lúc, ưu tiên mở mạng nhện gần thùng gỗ, giữ lại vật phẩm đơn hàng có dấu tích xanh và tự giao đơn hoàn chỉnh.</p>
+            <p>Quét bảng 9×7, gộp hàng loạt nhiều cặp không trùng ô, ưu tiên mở mạng nhện gần thùng gỗ, giữ lại vật phẩm đơn hàng và tự bấm giao đơn hoàn chỉnh.</p>
           </div>
           <div class="feat-card chamfer">
             <div class="feat-icon">🏭</div>
             <h3>Auto Sản Xuất Nhà Máy</h3>
-            <p>Tự xoay vòng toàn bộ các nhà máy, nhận khay hàng hoàn thành, bỏ qua ô chữ đỏ thiếu nguyên liệu và tự học thêm nhà máy mới khi lên cấp.</p>
+            <p>Tự xoay vòng toàn bộ các xưởng, thu hoạch khay hàng sẵn sàng, bỏ qua ô chữ đỏ thiếu nguyên liệu và tự nhận diện thêm xưởng mới khi lên cấp.</p>
           </div>
           <div class="feat-card chamfer">
             <div class="feat-icon">🌾</div>
             <h3>Nông Trại &amp; Cảng Thương Mại</h3>
-            <p>Kéo liềm thu hoạch cây chín, gieo lại hạt giống tự động theo ô ưu tiên và tự giao hàng tại Cảng khi đủ vật phẩm.</p>
+            <p>Kéo liềm thu hoạch cây chín, gieo hạt giống tự động theo ô ưu tiên và bấm Giao Tất Cả tại Cảng Thương Mại khi đủ vật phẩm.</p>
           </div>
           <div class="feat-card chamfer">
             <div class="feat-icon">🤿</div>
             <h3>Trục Vớt &amp; Nhặt Rác</h3>
-            <p>Hỗ trợ chế độ Tàu Lặn Trục Vớt, Tàu Nhặt Rác và thu gom rác nổi quanh căn cứ chỉ với một công tắc trên thanh nổi.</p>
+            <p>Hỗ trợ chế độ Xưởng Đóng Tàu Lặn (Trục Vớt), Tàu Nhặt Rác và thu gom rác trôi quanh căn cứ chỉ bằng 1 chạm trên bong bóng nổi.</p>
           </div>
           <div class="feat-card chamfer">
             <div class="feat-icon">🛡️</div>
             <h3>Tường Lửa 0 Kim Cương</h3>
-            <p>Khóa cứng tọa độ thanh Kim Cương, Giỏ Hàng, Tăng Tốc (>>) và tự phanh khẩn cấp ngay khi màn hình tối lại hoặc hiện popup lạ.</p>
+            <p>Chặn cứng tọa độ thanh Kim Cương, Giỏ Hàng, nút Tăng Tốc (&gt;&gt;), nút Bán và tự phanh ngay khi phát hiện popup lạ như Mua Thể Lực.</p>
           </div>
           <div class="feat-card chamfer">
             <div class="feat-icon">🚀</div>
             <h3>Cập Nhật OTA Trực Tiếp</h3>
-            <p>Tích hợp sẵn link kiểm tra phiên bản mới từ <strong>h-edutech.io.vn</strong>, tự tải APK có kiểm tra SHA-256 và cài đè không mất cài đặt.</p>
+            <p>Gắn sẵn link kiểm tra phiên bản từ <strong>h-edutech.io.vn</strong>, tự tải bản mới có xác thực SHA-256 và cài đè giữ nguyên mọi cài đặt.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Real App UI Preview -->
+    <section id="giao-dien-app" class="reveal">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-kicker">Trải Nghiệm Giao Diện Thực Tế</div>
+          <h2>Điều Khiển Toàn Diện Trong App Chính</h2>
+          <p>Bấm chuyển thử 3 tab ngay bên dưới để xem giao diện thật của ứng dụng <strong>Thế Giới Nước Tool v5.1.0</strong>.</p>
+        </div>
+
+        <div class="app-ui-wrap chamfer">
+          <div class="app-frame">
+            <div class="app-hdr">
+              <div class="app-hdr-title">Thế Giới Nước Tool <span class="ver-pill" style="font-size: 0.65rem;">v5.1.0</span></div>
+              <span class="app-shield-mini">🔒 0 Kim Cương</span>
+            </div>
+            <div class="app-tabs">
+              <button type="button" class="app-tab-btn active" data-apptab="monitor">📊 Giám Sát</button>
+              <button type="button" class="app-tab-btn" data-apptab="custom">⚙ Tùy Chỉnh</button>
+              <button type="button" class="app-tab-btn" data-apptab="logs">📜 Nhật Ký</button>
+            </div>
+
+            <div class="app-tab-pane active" id="pane-monitor">
+              <div class="app-perms">
+                <div class="app-perm">✓ Trợ năng</div>
+                <div class="app-perm">✓ Thanh nổi</div>
+                <div class="app-perm" style="background: #0c4a6e; color: #7dd3fc;">● Đọc MH</div>
+              </div>
+              <div class="app-card-inner" style="background: #172554; border: 1px solid #3b82f6;">
+                ⚡ Đang chạy Hợp Nhất Turbo • Gộp +158 • Giao +9 đơn
+              </div>
+              <div class="app-card-inner" style="background: #142e26; border: 1px solid #22c55e;">
+                <div style="color: #ddd6fe; font-weight: 700;">🧩 Hợp Nhất: +158 gộp (6 nhện) • 🎁 +9 đơn</div>
+                <div style="color: #bbf7d0; margin-top: 4px;">🌾 Nông Trại: 6/6 ô đang trồng • +24 thu hoạch</div>
+                <div style="color: #67e8f9; margin-top: 3px;">🤿 Trục Vớt: Sẵn sàng • 🧹 Nhặt Rác: Cả 2</div>
+              </div>
+            </div>
+
+            <div class="app-tab-pane" id="pane-custom">
+              <div class="app-card-inner" style="display: flex; justify-content: space-between;">
+                <span>🧩 Auto Hợp Nhất (Merge-2)</span>
+                <strong style="color: #4ade80;">BẬT • Turbo</strong>
+              </div>
+              <div class="app-card-inner" style="display: flex; justify-content: space-between;">
+                <span>🏭 Sản Xuất Nhà Máy</span>
+                <strong style="color: #4ade80;">BẬT • Kho 50/50</strong>
+              </div>
+              <div class="app-card-inner" style="display: flex; justify-content: space-between;">
+                <span>🔄 Cập nhật OTA (h-edutech.io.vn)</span>
+                <strong style="color: #38bdf8;">Tự động ✓</strong>
+              </div>
+            </div>
+
+            <div class="app-tab-pane" id="pane-logs">
+              <div class="app-log-box">
+                00:08:50 [Hợp Nhất] (2,4)→(2,5) MAD=1.0 | Trống=10<br />
+                00:09:03 [Hợp Nhất] Giao đơn #1 tại (150, 487)<br />
+                00:09:36 [Hợp Nhất] Gộp batch 3 cặp không trùng ô<br />
+                00:09:44 [DỪNG AN TOÀN] Phát hiện popup Mua Thể Lực<br />
+                00:09:44 [Thống Kê] 600→0 Thể lực • +336 Xu Cọ • 0 KC
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-kicker" style="margin-bottom: 6px;">Thiết Kế Cho Người Chơi</div>
+            <h3 style="font-family: var(--font-display); font-size: 1.55rem; margin-bottom: 12px;">Bong Bóng Nổi Gọn Gàng, Không Che Bàn Chơi</h3>
+            <p style="color: var(--text-muted); margin-bottom: 16px;">
+              Khi bật <strong>Thanh Nổi</strong>, bong bóng tròn tự neo gọn ở góc trên bên trái phía trên khay đơn hàng, giúp bạn quan sát toàn bộ lưới 9×7. Khi cần đổi chế độ hay tạm dừng, chạm nhẹ để bung bảng điều khiển và tự thu gọn lại sau 0.35 giây khi bấm <strong>▶ Chạy</strong>.
+            </p>
+            <ul class="changelog-list">
+              <li>Tự nhận diện đang ở màn hình <strong>Hợp Nhất</strong> hay <strong>Nhà Máy / Nông Trại</strong> để chạy đúng module.</li>
+              <li>Hiển thị đếm số thao tác trực tiếp trên badge của bong bóng giống Messenger.</li>
+              <li>Tự kiểm tra cập nhật mới từ <code>h-edutech.io.vn/version.json</code> ngay khi mở app.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Performance Benchmark & 3-Layer Safety -->
+    <section id="hieu-nang" class="reveal">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-kicker">Số Liệu Đo Thực Tế Trên Redmi K20 Pro</div>
+          <h2>Tốc Độ Turbo &amp; 3 Lớp Khóa An Toàn</h2>
+        </div>
+
+        <div class="perf-grid">
+          <div class="perf-box chamfer">
+            <h3 style="font-family: var(--font-display); margin-bottom: 16px;">⚡ So Sánh Tốc Độ Xử Lý</h3>
+            <div class="bar-row">
+              <div class="bar-label">
+                <span>Chế độ Thường (1 cặp/lượt)</span>
+                <span style="color: var(--text-muted);">0.70 thao tác/s</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: 27%; background: #475569;"></div>
+              </div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">
+                <span>Turbo Engine v5.1 (Gộp batch + Burst 8)</span>
+                <span style="color: var(--cyan);">2.60+ thao tác/s (3.7×)</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: 96%; background: linear-gradient(90deg, #00e5ff, #22c55e);"></div>
+              </div>
+            </div>
+            <div class="bar-row" style="margin-bottom: 0;">
+              <div class="bar-label">
+                <span>Quét &amp; đối chiếu bảng 9×7</span>
+                <span style="color: #86efac;">152 ms (~5× nhanh hơn)</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: 82%; background: linear-gradient(90deg, #a855f7, #38bdf8);"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="perf-box chamfer">
+            <h3 style="font-family: var(--font-display); margin-bottom: 14px;">🛡️ 3 Lớp Bảo Vệ 0 Kim Cương</h3>
+            <div class="shield-layer chamfer-sm">
+              <span class="shield-num">LỚP 1</span>
+              <div>
+                <strong style="font-size: 0.9rem;">Khóa Tọa Độ Cứng (Accessibility Firewall)</strong>
+                <p style="font-size: 0.82rem; color: var(--text-muted);">Từ chối mọi lệnh chạm/kéo vào thanh Kim Cương, Giỏ Hàng, nút Tăng Tốc (&gt;&gt;) và thanh Bán.</p>
+              </div>
+            </div>
+            <div class="shield-layer chamfer-sm">
+              <span class="shield-num">LỚP 2</span>
+              <div>
+                <strong style="font-size: 0.9rem;">Kiểm Tra HUD Trước &amp; Sau Mỗi Thao Tác</strong>
+                <p style="font-size: 0.82rem; color: var(--text-muted);">Màn hình tối đi hoặc mất nút (i) / tia sét là phanh khẩn cấp ngay cả khi đang giữa lượt burst.</p>
+              </div>
+            </div>
+            <div class="shield-layer chamfer-sm">
+              <span class="shield-num">LỚP 3</span>
+              <div>
+                <strong style="font-size: 0.9rem;">Chặn Chữ Đỏ &amp; Bảo Toàn Đơn Hàng ✓</strong>
+                <p style="font-size: 0.82rem; color: var(--text-muted);">Không bấm sản xuất khi thiếu nguyên liệu (chữ đỏ) và giữ ít nhất 1 bản sao có tích xanh cho khách.</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Setup Guide -->
-    <section id="cai-dat">
+    <section id="cai-dat" class="reveal">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">Triển Khai Trong 60 Giây</div>
           <h2>Hướng Dẫn Cài Đặt &amp; Cấp Quyền</h2>
-          <p>Chọn dòng máy của bạn để xem đúng thao tác bật Trợ Năng và Bong Bóng Nổi ổn định nhất.</p>
+          <p>Chọn hãng điện thoại của bạn để xem đúng thao tác bật Trợ Năng &amp; Bong Bóng Nổi ổn định nhất.</p>
         </div>
 
         <div class="guide-wrap chamfer">
@@ -1004,14 +1444,13 @@
             <button type="button" class="brand-tab" data-brand="samsung">Samsung (One UI)</button>
             <button type="button" class="brand-tab" data-brand="oppo">OPPO / Realme / Vivo</button>
           </div>
-
           <div class="steps-grid" id="guide-steps"></div>
         </div>
       </div>
     </section>
 
-    <!-- Release & Verification Section -->
-    <section id="phien-ban">
+    <!-- Release & Verification Section with QR -->
+    <section id="phien-ban" class="reveal">
       <div class="container">
         <div class="release-card chamfer">
           <div>
@@ -1024,30 +1463,37 @@
               <span class="rel-tag">Signed Release APK</span>
             </div>
             <ul class="changelog-list" id="rel-changelog">
-              <li>Bản phát hành Release APK ký khóa cố định (cập nhật đè không mất cấu hình).</li>
+              <li>Bản phát hành Release APK ký khóa cố định (cập nhật đè không mất cài đặt).</li>
               <li>Tích hợp tự động cập nhật trong app (OTA) qua <code>h-edutech.io.vn</code>.</li>
               <li>Hỗ trợ Auto Hợp Nhất (Merge-2 Turbo) + Bong bóng nổi kiểu Messenger.</li>
             </ul>
             <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-primary chamfer js-apk-link" download>
-              ⬇ TẢI FILE CÀI ĐẶT APK
+              <span>⬇ TẢI FILE CÀI ĐẶT APK</span>
             </a>
           </div>
 
-          <div>
-            <div class="sec-kicker" style="margin-bottom: 6px;">Xác Thực Toàn Vẹn File (SHA-256)</div>
-            <div class="sha-box" id="rel-sha256">401f93251b3136f303514cd9e9b3e5b841672ea3e6a8c5a88768468f8b5d11d3</div>
+          <div class="verify-side">
+            <div class="qr-row">
+              <div class="qr-box" aria-label="Mã QR tải tại h-edutech.io.vn">
+                <svg viewBox="0 0 23.2 23.2" xmlns="http://www.w3.org/2000/svg"><path d="M1.6,1.6H2.4V2.4H1.6zM2.4,1.6H3.2V2.4H2.4zM3.2,1.6H4V2.4H3.2zM4,1.6H4.8V2.4H4zM4.8,1.6H5.6V2.4H4.8zM5.6,1.6H6.4V2.4H5.6zM6.4,1.6H7.2V2.4H6.4zM8,1.6H8.8V2.4H8zM8.8,1.6H9.6V2.4H8.8zM11.2,1.6H12V2.4H11.2zM12.8,1.6H13.6V2.4H12.8zM14.4,1.6H15.2V2.4H14.4zM16,1.6H16.8V2.4H16zM16.8,1.6H17.6V2.4H16.8zM17.6,1.6H18.4V2.4H17.6zM18.4,1.6H19.2V2.4H18.4zM19.2,1.6H20V2.4H19.2zM20,1.6H20.8V2.4H20zM20.8,1.6H21.6V2.4H20.8zM1.6,2.4H2.4V3.2H1.6zM6.4,2.4H7.2V3.2H6.4zM8,2.4H8.8V3.2H8zM9.6,2.4H10.4V3.2H9.6zM11.2,2.4H12V3.2H11.2zM16,2.4H16.8V3.2H16zM20.8,2.4H21.6V3.2H20.8zM1.6,3.2H2.4V4H1.6zM3.2,3.2H4V4H3.2zM4,3.2H4.8V4H4zM4.8,3.2H5.6V4H4.8zM6.4,3.2H7.2V4H6.4zM8,3.2H8.8V4H8zM8.8,3.2H9.6V4H8.8zM9.6,3.2H10.4V4H9.6zM10.4,3.2H11.2V4H10.4zM12,3.2H12.8V4H12zM13.6,3.2H14.4V4H13.6zM14.4,3.2H15.2V4H14.4zM16,3.2H16.8V4H16zM17.6,3.2H18.4V4H17.6zM18.4,3.2H19.2V4H18.4zM19.2,3.2H20V4H19.2zM20.8,3.2H21.6V4H20.8zM1.6,4H2.4V4.8H1.6zM3.2,4H4V4.8H3.2zM4,4H4.8V4.8H4zM4.8,4H5.6V4.8H4.8zM6.4,4H7.2V4.8H6.4zM9.6,4H10.4V4.8H9.6zM12,4H12.8V4.8H12zM13.6,4H14.4V4.8H13.6zM14.4,4H15.2V4.8H14.4zM16,4H16.8V4.8H16zM17.6,4H18.4V4.8H17.6zM18.4,4H19.2V4.8H18.4zM19.2,4H20V4.8H19.2zM20.8,4H21.6V4.8H20.8zM1.6,4.8H2.4V5.6H1.6zM3.2,4.8H4V5.6H3.2zM4,4.8H4.8V5.6H4zM4.8,4.8H5.6V5.6H4.8zM6.4,4.8H7.2V5.6H6.4zM8,4.8H8.8V5.6H8zM8.8,4.8H9.6V5.6H8.8zM9.6,4.8H10.4V5.6H9.6zM12,4.8H12.8V5.6H12zM12.8,4.8H13.6V5.6H12.8zM14.4,4.8H15.2V5.6H14.4zM16,4.8H16.8V5.6H16zM17.6,4.8H18.4V5.6H17.6zM18.4,4.8H19.2V5.6H18.4zM19.2,4.8H20V5.6H19.2zM20.8,4.8H21.6V5.6H20.8zM1.6,5.6H2.4V6.4H1.6zM6.4,5.6H7.2V6.4H6.4zM8.8,5.6H9.6V6.4H8.8zM16,5.6H16.8V6.4H16zM20.8,5.6H21.6V6.4H20.8zM1.6,6.4H2.4V7.2H1.6zM2.4,6.4H3.2V7.2H2.4zM3.2,6.4H4V7.2H3.2zM4,6.4H4.8V7.2H4zM4.8,6.4H5.6V7.2H4.8zM5.6,6.4H6.4V7.2H5.6zM6.4,6.4H7.2V7.2H6.4zM8,6.4H8.8V7.2H8zM9.6,6.4H10.4V7.2H9.6zM11.2,6.4H12V7.2H11.2zM12.8,6.4H13.6V7.2H12.8zM14.4,6.4H15.2V7.2H14.4zM16,6.4H16.8V7.2H16zM16.8,6.4H17.6V7.2H16.8zM17.6,6.4H18.4V7.2H17.6zM18.4,6.4H19.2V7.2H18.4zM19.2,6.4H20V7.2H19.2zM20,6.4H20.8V7.2H20zM20.8,6.4H21.6V7.2H20.8zM8.8,7.2H9.6V8H8.8zM9.6,7.2H10.4V8H9.6zM10.4,7.2H11.2V8H10.4zM11.2,7.2H12V8H11.2zM12,7.2H12.8V8H12zM13.6,7.2H14.4V8H13.6zM1.6,8H2.4V8.8H1.6zM4,8H4.8V8.8H4zM4.8,8H5.6V8.8H4.8zM5.6,8H6.4V8.8H5.6zM6.4,8H7.2V8.8H6.4zM7.2,8H8V8.8H7.2zM8,8H8.8V8.8H8zM8.8,8H9.6V8.8H8.8zM10.4,8H11.2V8.8H10.4zM11.2,8H12V8.8H11.2zM12.8,8H13.6V8.8H12.8zM13.6,8H14.4V8.8H13.6zM14.4,8H15.2V8.8H14.4zM15.2,8H16V8.8H15.2zM17.6,8H18.4V8.8H17.6zM19.2,8H20V8.8H19.2zM20,8H20.8V8.8H20zM20.8,8H21.6V8.8H20.8zM1.6,8.8H2.4V9.6H1.6zM3.2,8.8H4V9.6H3.2zM4.8,8.8H5.6V9.6H4.8zM7.2,8.8H8V9.6H7.2zM8.8,8.8H9.6V9.6H8.8zM9.6,8.8H10.4V9.6H9.6zM12,8.8H12.8V9.6H12zM12.8,8.8H13.6V9.6H12.8zM13.6,8.8H14.4V9.6H13.6zM17.6,8.8H18.4V9.6H17.6zM18.4,8.8H19.2V9.6H18.4zM19.2,8.8H20V9.6H19.2zM20,8.8H20.8V9.6H20zM2.4,9.6H3.2V10.4H2.4zM6.4,9.6H7.2V10.4H6.4zM7.2,9.6H8V10.4H7.2zM8,9.6H8.8V10.4H8zM9.6,9.6H10.4V10.4H9.6zM11.2,9.6H12V10.4H11.2zM12,9.6H12.8V10.4H12zM13.6,9.6H14.4V10.4H13.6zM14.4,9.6H15.2V10.4H14.4zM17.6,9.6H18.4V10.4H17.6zM18.4,9.6H19.2V10.4H18.4zM20.8,9.6H21.6V10.4H20.8zM1.6,10.4H2.4V11.2H1.6zM2.4,10.4H3.2V11.2H2.4zM3.2,10.4H4V11.2H3.2zM4.8,10.4H5.6V11.2H4.8zM10.4,10.4H11.2V11.2H10.4zM11.2,10.4H12V11.2H11.2zM12.8,10.4H13.6V11.2H12.8zM16,10.4H16.8V11.2H16zM17.6,10.4H18.4V11.2H17.6zM18.4,10.4H19.2V11.2H18.4zM19.2,10.4H20V11.2H19.2zM20,10.4H20.8V11.2H20zM20.8,10.4H21.6V11.2H20.8zM2.4,11.2H3.2V12H2.4zM4,11.2H4.8V12H4zM6.4,11.2H7.2V12H6.4zM7.2,11.2H8V12H7.2zM8,11.2H8.8V12H8zM11.2,11.2H12V12H11.2zM12.8,11.2H13.6V12H12.8zM13.6,11.2H14.4V12H13.6zM14.4,11.2H15.2V12H14.4zM16,11.2H16.8V12H16zM16.8,11.2H17.6V12H16.8zM20.8,11.2H21.6V12H20.8zM1.6,12H2.4V12.8H1.6zM2.4,12H3.2V12.8H2.4zM5.6,12H6.4V12.8H5.6zM12.8,12H13.6V12.8H12.8zM13.6,12H14.4V12.8H13.6zM14.4,12H15.2V12.8H14.4zM17.6,12H18.4V12.8H17.6zM20,12H20.8V12.8H20zM1.6,12.8H2.4V13.6H1.6zM2.4,12.8H3.2V13.6H2.4zM3.2,12.8H4V13.6H3.2zM4,12.8H4.8V13.6H4zM4.8,12.8H5.6V13.6H4.8zM5.6,12.8H6.4V13.6H5.6zM6.4,12.8H7.2V13.6H6.4zM7.2,12.8H8V13.6H7.2zM8,12.8H8.8V13.6H8zM8.8,12.8H9.6V13.6H8.8zM10.4,12.8H11.2V13.6H10.4zM11.2,12.8H12V13.6H11.2zM12.8,12.8H13.6V13.6H12.8zM13.6,12.8H14.4V13.6H13.6zM14.4,12.8H15.2V13.6H14.4zM15.2,12.8H16V13.6H15.2zM16,12.8H16.8V13.6H16zM17.6,12.8H18.4V13.6H17.6zM18.4,12.8H19.2V13.6H18.4zM19.2,12.8H20V13.6H19.2zM20,12.8H20.8V13.6H20zM20.8,12.8H21.6V13.6H20.8zM1.6,13.6H2.4V14.4H1.6zM3.2,13.6H4V14.4H3.2zM4.8,13.6H5.6V14.4H4.8zM7.2,13.6H8V14.4H7.2zM10.4,13.6H11.2V14.4H10.4zM12.8,13.6H13.6V14.4H12.8zM15.2,13.6H16V14.4H15.2zM16,13.6H16.8V14.4H16zM16.8,13.6H17.6V14.4H16.8zM18.4,13.6H19.2V14.4H18.4zM19.2,13.6H20V14.4H19.2zM20.8,13.6H21.6V14.4H20.8zM1.6,14.4H2.4V15.2H1.6zM3.2,14.4H4V15.2H3.2zM4.8,14.4H5.6V15.2H4.8zM5.6,14.4H6.4V15.2H5.6zM6.4,14.4H7.2V15.2H6.4zM7.2,14.4H8V15.2H7.2zM8.8,14.4H9.6V15.2H8.8zM12,14.4H12.8V15.2H12zM13.6,14.4H14.4V15.2H13.6zM14.4,14.4H15.2V15.2H14.4zM15.2,14.4H16V15.2H15.2zM16,14.4H16.8V15.2H16zM16.8,14.4H17.6V15.2H16.8zM17.6,14.4H18.4V15.2H17.6zM19.2,14.4H20V15.2H19.2zM20,14.4H20.8V15.2H20zM8,15.2H8.8V16H8zM10.4,15.2H11.2V16H10.4zM11.2,15.2H12V16H11.2zM12.8,15.2H13.6V16H12.8zM13.6,15.2H14.4V16H13.6zM14.4,15.2H15.2V16H14.4zM17.6,15.2H18.4V16H17.6zM19.2,15.2H20V16H19.2zM20,15.2H20.8V16H20zM1.6,16H2.4V16.8H1.6zM2.4,16H3.2V16.8H2.4zM3.2,16H4V16.8H3.2zM4,16H4.8V16.8H4zM4.8,16H5.6V16.8H4.8zM5.6,16H6.4V16.8H5.6zM6.4,16H7.2V16.8H6.4zM8,16H8.8V16.8H8zM8.8,16H9.6V16.8H8.8zM9.6,16H10.4V16.8H9.6zM10.4,16H11.2V16.8H10.4zM14.4,16H15.2V16.8H14.4zM16,16H16.8V16.8H16zM17.6,16H18.4V16.8H17.6zM20.8,16H21.6V16.8H20.8zM1.6,16.8H2.4V17.6H1.6zM6.4,16.8H7.2V17.6H6.4zM8,16.8H8.8V17.6H8zM11.2,16.8H12V17.6H11.2zM12,16.8H12.8V17.6H12zM12.8,16.8H13.6V17.6H12.8zM13.6,16.8H14.4V17.6H13.6zM14.4,16.8H15.2V17.6H14.4zM17.6,16.8H18.4V17.6H17.6zM20,16.8H20.8V17.6H20zM1.6,17.6H2.4V18.4H1.6zM3.2,17.6H4V18.4H3.2zM4,17.6H4.8V18.4H4zM4.8,17.6H5.6V18.4H4.8zM6.4,17.6H7.2V18.4H6.4zM8,17.6H8.8V18.4H8zM8.8,17.6H9.6V18.4H8.8zM11.2,17.6H12V18.4H11.2zM12.8,17.6H13.6V18.4H12.8zM13.6,17.6H14.4V18.4H13.6zM14.4,17.6H15.2V18.4H14.4zM15.2,17.6H16V18.4H15.2zM16,17.6H16.8V18.4H16zM16.8,17.6H17.6V18.4H16.8zM17.6,17.6H18.4V18.4H17.6zM20,17.6H20.8V18.4H20zM20.8,17.6H21.6V18.4H20.8zM1.6,18.4H2.4V19.2H1.6zM3.2,18.4H4V19.2H3.2zM4,18.4H4.8V19.2H4zM4.8,18.4H5.6V19.2H4.8zM6.4,18.4H7.2V19.2H6.4zM8,18.4H8.8V19.2H8zM8.8,18.4H9.6V19.2H8.8zM12,18.4H12.8V19.2H12zM12.8,18.4H13.6V19.2H12.8zM13.6,18.4H14.4V19.2H13.6zM14.4,18.4H15.2V19.2H14.4zM15.2,18.4H16V19.2H15.2zM16,18.4H16.8V19.2H16zM20,18.4H20.8V19.2H20zM20.8,18.4H21.6V19.2H20.8zM1.6,19.2H2.4V20H1.6zM3.2,19.2H4V20H3.2zM4,19.2H4.8V20H4zM4.8,19.2H5.6V20H4.8zM6.4,19.2H7.2V20H6.4zM8.8,19.2H9.6V20H8.8zM11.2,19.2H12V20H11.2zM12,19.2H12.8V20H12zM15.2,19.2H16V20H15.2zM17.6,19.2H18.4V20H17.6zM18.4,19.2H19.2V20H18.4zM19.2,19.2H20V20H19.2zM20,19.2H20.8V20H20zM20.8,19.2H21.6V20H20.8zM1.6,20H2.4V20.8H1.6zM6.4,20H7.2V20.8H6.4zM9.6,20H10.4V20.8H9.6zM13.6,20H14.4V20.8H13.6zM16,20H16.8V20.8H16zM16.8,20H17.6V20.8H16.8zM17.6,20H18.4V20.8H17.6zM19.2,20H20V20.8H19.2zM20,20H20.8V20.8H20zM20.8,20H21.6V20.8H20.8zM1.6,20.8H2.4V21.6H1.6zM2.4,20.8H3.2V21.6H2.4zM3.2,20.8H4V21.6H3.2zM4,20.8H4.8V21.6H4zM4.8,20.8H5.6V21.6H4.8zM5.6,20.8H6.4V21.6H5.6zM6.4,20.8H7.2V21.6H6.4zM8,20.8H8.8V21.6H8zM8.8,20.8H9.6V21.6H8.8zM11.2,20.8H12V21.6H11.2zM12,20.8H12.8V21.6H12zM12.8,20.8H13.6V21.6H12.8zM14.4,20.8H15.2V21.6H14.4zM15.2,20.8H16V21.6H15.2zM16,20.8H16.8V21.6H16zM18.4,20.8H19.2V21.6H18.4zM20.8,20.8H21.6V21.6H20.8z" fill="#040b16"/></svg>
+              </div>
+              <div>
+                <div class="sec-kicker" style="margin-bottom: 2px;">Quét Mã QR Trên Điện Thoại</div>
+                <p style="font-size: 0.82rem; color: #cbd5e1;">Dùng camera điện thoại quét để mở nhanh trang tải <strong>h-edutech.io.vn</strong>.</p>
+              </div>
+            </div>
+            <div>
+              <div class="sec-kicker" style="margin-bottom: 6px;">Xác Thực Toàn Vẹn File (SHA-256)</div>
+              <div class="sha-box" id="rel-sha256">c7869adb57956b331e278dd65ae076065a16844cdde4b6d8180a6f8a171e4d24</div>
+            </div>
             <button type="button" class="btn-copy" id="rel-copy-btn">📋 Sao chép mã SHA-256</button>
-            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 12px;">
-              App đã gắn sẵn link OTA <code style="color: #7dd3fc;">https://h-edutech.io.vn/version.json</code>.
-              Khi có bản mới, mở app là tự báo cập nhật.
-            </p>
           </div>
         </div>
       </div>
     </section>
 
     <!-- FAQ -->
-    <section id="faq">
+    <section id="faq" class="reveal">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">Giải Đáp Nhanh</div>
@@ -1061,10 +1507,9 @@
               <span class="faq-arrow">▾</span>
             </button>
             <div class="faq-a">
-              Không. Bot dùng tường lửa tọa độ cứng ở tầng Trợ Năng (chặn toàn bộ thanh Kim Cương, Giỏ Hàng, nút Tăng Tốc và thanh bán phía dưới) và tự dừng khẩn cấp ngay lập tức nếu màn hình bị tối hoặc xuất hiện popup lạ (như popup Mua Thể Lực).
+              Không. Bot dùng tường lửa tọa độ cứng ở tầng Trợ Năng (chặn toàn bộ thanh Kim Cương, Giỏ Hàng, nút Tăng Tốc và thanh Bán) và tự dừng khẩn cấp ngay lập tức nếu màn hình bị tối hoặc xuất hiện popup lạ (như popup Mua Thể Lực).
             </div>
           </div>
-
           <div class="faq-item chamfer-sm">
             <button type="button" class="faq-q">
               <span>Khi có bản mới thì người dùng cập nhật như thế nào?</span>
@@ -1074,7 +1519,6 @@
               Mở app <strong>Thế Giới Nước Tool</strong> (hoặc bấm nút phiên bản góc trên phải). App tự kiểm tra <code>https://h-edutech.io.vn/version.json</code>, tải bản mới có kiểm tra SHA-256 và cài đè trực tiếp mà không mất cài đặt cũ.
             </div>
           </div>
-
           <div class="faq-item chamfer-sm">
             <button type="button" class="faq-q">
               <span>Tại sao máy Xiaomi/Redmi hay báo "MIUI tạm ngắt Trợ năng"?</span>
@@ -1089,6 +1533,18 @@
     </section>
   </main>
 
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="mobile-sticky-cta" id="mobile-sticky-cta">
+    <div style="font-size: 0.78rem; line-height: 1.25;">
+      <strong style="color: #fff; display: block;">Thế Giới Nước Tool <span id="sticky-ver">v5.1.0</span></strong>
+      <span style="color: #86efac;">🔒 0 Kim Cương • APK</span>
+    </div>
+    <a href="./downloads/TheGioiNuocTool-v5.1.0.apk" class="btn-nav chamfer-sm js-apk-link" download>
+      ⬇ TẢI NGAY
+    </a>
+  </div>
+
   <footer>
     <div class="container">
       <p><strong>Thế Giới Nước Tool</strong> • Phát hành chính thức tại <a href="https://h-edutech.io.vn">h-edutech.io.vn</a></p>
@@ -1097,6 +1553,14 @@
   </footer>
 
   <script>
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._tid);
+      t._tid = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
     // 1. Ocean Bioluminescent Particle Canvas
     (function initCanvas() {
       const canvas = document.getElementById('ocean-bg');
@@ -1109,14 +1573,14 @@
       }
       window.addEventListener('resize', resize);
       resize();
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < 40; i++) {
         particles.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          r: Math.random() * 2.2 + 0.8,
-          vy: -(Math.random() * 0.45 + 0.15),
-          vx: (Math.random() - 0.5) * 0.25,
-          a: Math.random() * 0.5 + 0.2
+          r: Math.random() * 2 + 0.8,
+          vy: -(Math.random() * 0.4 + 0.14),
+          vx: (Math.random() - 0.5) * 0.22,
+          a: Math.random() * 0.48 + 0.18
         });
       }
       function tick() {
@@ -1137,31 +1601,168 @@
       tick();
     })();
 
-    // 2. Interactive Messenger Bubble Demo inside Phone Mockup
-    (function initBubbleDemo() {
+    // 2. Mobile Menu + Sticky CTA + Scroll Reveal + Active Nav
+    (function initNavAndScroll() {
+      const menuBtn = document.getElementById('mobile-menu-btn');
+      const drawer = document.getElementById('mobile-drawer');
+      menuBtn.addEventListener('click', () => drawer.classList.toggle('open'));
+      drawer.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', () => drawer.classList.remove('open'));
+      });
+
+      const stickyCta = document.getElementById('mobile-sticky-cta');
+      const heroSec = document.getElementById('hero-sec');
+      const navLinks = Array.from(document.querySelectorAll('.nav-links a'));
+      const sections = navLinks.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+
+      window.addEventListener('scroll', () => {
+        const heroBottom = heroSec.getBoundingClientRect().bottom;
+        stickyCta.classList.toggle('visible', heroBottom < 120);
+
+        let curId = '';
+        for (const s of sections) {
+          if (s.getBoundingClientRect().top <= 160) curId = '#' + s.id;
+        }
+        navLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === curId));
+      }, { passive: true });
+
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            io.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+    })();
+
+    // 3. Interactive Real-Game Phone Simulator (Drag + Snap + FX + Firewall Test)
+    (function initPhoneSimulator() {
+      const screen = document.getElementById('phone-screen');
       const bubble = document.getElementById('demo-bubble');
       const panel = document.getElementById('demo-panel');
       const btnRun = document.getElementById('dp-run');
       const btnOnce = document.getElementById('dp-once');
       const btnStop = document.getElementById('dp-stop');
       const btnMin = document.getElementById('dp-min');
+      const btnSpeed = document.getElementById('dp-speed');
       const ico = document.getElementById('demo-ico');
       const sub = document.getElementById('demo-sub');
       const status = document.getElementById('dp-status');
       const badge = document.getElementById('demo-badge');
-      let workCount = 18;
-      let timer = null;
+      const telemetry = document.getElementById('phone-telemetry');
+      const fxCanvas = document.getElementById('demo-fx');
+      const fxCtx = fxCanvas.getContext('2d');
+      const hotspot = document.getElementById('diamond-hotspot');
+      const fwAlert = document.getElementById('firewall-alert');
 
-      bubble.addEventListener('click', () => {
-        bubble.style.display = 'none';
-        panel.classList.add('open');
+      let workCount = 18;
+      let runningTimer = null;
+      let fxAnim = null;
+      let speedIdx = 0;
+      const speeds = [
+        { label: '⚡ Tốc độ: Turbo (3.7×)', ms: 700 },
+        { label: '⚡ Tốc độ: Nhanh (2.4×)', ms: 950 },
+        { label: '⚡ Tốc độ: Thường (1.0×)', ms: 1300 }
+      ];
+      const telemetrySamples = [
+        '[Hợp Nhất] (3,3)→(3,4) MAD=2.1 | Trống=11',
+        '[Hợp Nhất] (4,2)→(4,3) MAD=1.8 | Trống=12',
+        '[Sinh Đồ] Máy (4,4) burst=6 | Trống=13',
+        '[Giao Đơn #1] Bấm nút xanh (150, 491) +14 Xu',
+        '[Tường Lửa] Đã khóa vùng KC & Giỏ Hàng (0 KC)'
+      ];
+
+      // Drag & Magnetic Snap for Bubble
+      let dragging = false, startX = 0, startY = 0, origL = 6, origT = 44;
+      bubble.addEventListener('pointerdown', (e) => {
+        dragging = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        origL = bubble.offsetLeft;
+        origT = bubble.offsetTop;
+        bubble.setPointerCapture(e.pointerId);
       });
+      bubble.addEventListener('pointermove', (e) => {
+        if (!bubble.hasPointerCapture(e.pointerId)) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.hypot(dx, dy) > 6) dragging = true;
+        if (!dragging) return;
+        const maxL = screen.clientWidth - bubble.offsetWidth - 4;
+        const maxT = screen.clientHeight - bubble.offsetHeight - 16;
+        bubble.style.left = Math.max(4, Math.min(maxL, origL + dx)) + 'px';
+        bubble.style.top = Math.max(22, Math.min(maxT, origT + dy)) + 'px';
+      });
+      bubble.addEventListener('pointerup', (e) => {
+        if (bubble.hasPointerCapture(e.pointerId)) bubble.releasePointerCapture(e.pointerId);
+        if (!dragging) {
+          bubble.style.display = 'none';
+          panel.classList.add('open');
+        } else {
+          // Magnetic snap to left or right edge
+          const mid = bubble.offsetLeft + bubble.offsetWidth / 2;
+          const targetL = mid < screen.clientWidth / 2 ? 6 : (screen.clientWidth - bubble.offsetWidth - 6);
+          bubble.style.transition = 'left 0.2s ease-out';
+          bubble.style.left = targetL + 'px';
+          setTimeout(() => { bubble.style.transition = ''; }, 220);
+        }
+      });
+
       btnMin.addEventListener('click', () => {
         panel.classList.remove('open');
         bubble.style.display = 'flex';
       });
 
+      // Diamond Firewall Demo
+      hotspot.addEventListener('click', () => {
+        fwAlert.classList.add('show');
+        clearTimeout(fwAlert._tid);
+        fwAlert._tid = setTimeout(() => fwAlert.classList.remove('show'), 2200);
+        showToast('🛡️ Tường lửa đã chặn chạm vùng Kim Cương!');
+      });
+
+      function drawMergeArc() {
+        fxCanvas.width = screen.clientWidth;
+        fxCanvas.height = screen.clientHeight;
+        let t = 0;
+        const pairs = [
+          [0.44, 0.56, 0.56, 0.56],
+          [0.33, 0.45, 0.44, 0.45],
+          [0.68, 0.45, 0.68, 0.56]
+        ];
+        let pIdx = 0;
+        clearInterval(fxAnim);
+        fxAnim = setInterval(() => {
+          fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+          const [x1r, y1r, x2r, y2r] = pairs[pIdx % pairs.length];
+          const x1 = x1r * fxCanvas.width, y1 = y1r * fxCanvas.height;
+          const x2 = x2r * fxCanvas.width, y2 = y2r * fxCanvas.height;
+          const px = x1 + (x2 - x1) * t;
+          const py = y1 + (y2 - y1) * t;
+
+          fxCtx.strokeStyle = 'rgba(0, 229, 255, 0.85)';
+          fxCtx.lineWidth = 3;
+          fxCtx.beginPath();
+          fxCtx.moveTo(x1, y1);
+          fxCtx.lineTo(px, py);
+          fxCtx.stroke();
+
+          fxCtx.fillStyle = '#4ade80';
+          fxCtx.beginPath();
+          fxCtx.arc(px, py, 6, 0, Math.PI * 2);
+          fxCtx.fill();
+
+          t += 0.12;
+          if (t > 1) { t = 0; pIdx++; }
+        }, 45);
+      }
+
       function setRunning(on) {
+        clearInterval(runningTimer);
+        clearInterval(fxAnim);
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
         if (on) {
           btnRun.style.display = 'none';
           btnOnce.style.display = 'none';
@@ -1169,16 +1770,19 @@
           bubble.classList.add('running');
           ico.textContent = '🧩';
           sub.textContent = 'CHẠY';
-          status.textContent = '🧩 Đang gộp Hợp Nhất Turbo • Bảo vệ 0KC';
+          status.textContent = '🧩 Đang gộp Hợp Nhất • Bảo vệ 0KC';
           panel.classList.remove('open');
           bubble.style.display = 'flex';
-          clearInterval(timer);
-          timer = setInterval(() => {
+          telemetry.classList.add('show');
+          drawMergeArc();
+          let step = 0;
+          runningTimer = setInterval(() => {
             workCount++;
+            step++;
             badge.textContent = workCount > 99 ? '99+' : `+${workCount}`;
-          }, 950);
+            telemetry.textContent = telemetrySamples[step % telemetrySamples.length];
+          }, speeds[speedIdx].ms);
         } else {
-          clearInterval(timer);
           btnRun.style.display = 'inline-block';
           btnOnce.style.display = 'inline-block';
           btnStop.style.display = 'none';
@@ -1186,6 +1790,7 @@
           ico.textContent = '🌊';
           sub.textContent = 'AUTO';
           status.textContent = 'Đã dừng an toàn • Sẵn sàng';
+          telemetry.classList.remove('show');
         }
       }
 
@@ -1194,37 +1799,43 @@
         workCount += 3;
         badge.textContent = workCount > 99 ? '99+' : `+${workCount}`;
         status.textContent = '✓ Xong 1 vòng (+3 thao tác • 0 Kim Cương)';
+        telemetry.textContent = '[Xong 1×] +3 gộp • 0 Kim Cương';
+        telemetry.classList.add('show');
       });
       btnStop.addEventListener('click', () => setRunning(false));
+      btnSpeed.addEventListener('click', () => {
+        speedIdx = (speedIdx + 1) % speeds.length;
+        btnSpeed.textContent = speeds[speedIdx].label;
+        status.textContent = `Đã đổi: ${speeds[speedIdx].label}`;
+      });
 
-      const modeClasses = {
-        merge: 'on-merge',
-        prod: 'on-prod',
-        salv: 'on-salv',
-        trash: 'on-trash',
-      };
-      const baseLabels = {
-        merge: '🧩 Hợp nhất',
-        prod: '🏭 Sản xuất',
-        salv: '🤿 Trục vớt',
-        trash: '🧹 Nhặt rác',
-      };
+      const modeClasses = { merge: 'on-merge', prod: 'on-prod', salv: 'on-salv', trash: 'on-trash' };
+      const baseLabels = { merge: '🧩 Hợp nhất', prod: '🏭 Sản xuất', salv: '🤿 Trục vớt', trash: '🧹 Nhặt rác' };
       document.querySelectorAll('.dp-mode').forEach((btn) => {
         btn.addEventListener('click', () => {
           const m = btn.dataset.mode;
-          const cls = modeClasses[m];
-          const active = btn.classList.toggle(cls);
+          const active = btn.classList.toggle(modeClasses[m]);
           btn.textContent = active ? `${baseLabels[m]} ✓` : baseLabels[m];
           status.textContent = `${baseLabels[m]}: ${active ? 'ĐÃ BẬT' : 'ĐÃ TẮT'}`;
         });
       });
     })();
 
-    // 3. Interactive Brand Setup Tabs
+    // 4. Interactive Real App UI Preview Tabs
+    document.querySelectorAll('.app-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.app-tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.app-tab-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('pane-' + btn.dataset.apptab).classList.add('active');
+      });
+    });
+
+    // 5. Interactive Brand Setup Tabs
     (function initBrandTabs() {
       const guides = {
         miui: [
-          { num: 'Bước 01', title: 'Cài đặt File APK', desc: 'Tải APK → mở bằng Quản lý tệp → cho phép "Cài đặt ứng dụng không rõ nguồn gốc" (chờ đếm 10s của MIUI rồi bấm OK).' },
+          { num: 'Bước 01', title: 'Cài Đặt File APK', desc: 'Tải APK → mở bằng Quản lý tệp → cho phép "Cài đặt ứng dụng không rõ nguồn gốc" (chờ đếm 10s của MIUI rồi bấm OK).' },
           { num: 'Bước 02', title: 'Cấp 3 Quyền Trong App', desc: 'Bấm Trợ Năng (Ứng dụng đã tải xuống → Thế Giới Nước Tool), Thanh Nổi (Hiển thị trên ứng dụng khác) và Đọc Màn Hình.' },
           { num: 'Bước 03', title: 'Giữ Chạy Ổn Định Trên MIUI', desc: 'Vào Thông tin ứng dụng → Quyền khác → bật "Hiển thị cửa sổ pop-up khi chạy nền" và đặt Tiết kiệm pin = Không hạn chế.' }
         ],
@@ -1259,37 +1870,23 @@
       render('miui');
     })();
 
-    // 4. FAQ Accordion
+    // 6. FAQ Accordion
     document.querySelectorAll('.faq-q').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        btn.parentElement.classList.toggle('open');
-      });
+      btn.addEventListener('click', () => btn.parentElement.classList.toggle('open'));
     });
 
-    // 5. Hydrate Live Manifest from ./version.json + Copy SHA-256
+    // 7. Hydrate Live Manifest from ./version.json + Copy SHA-256
     (function hydrateVersion() {
       let currentSha = document.getElementById('rel-sha256').textContent.trim();
 
-      function copySha(btn, originalText) {
-        if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(currentSha).then(() => {
-          btn.textContent = '✓ Đã sao chép SHA-256!';
-          setTimeout(() => { btn.textContent = originalText; }, 1800);
-        });
+      function copySha() {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(currentSha).catch(() => {});
+        }
+        showToast('✓ Đã sao chép mã SHA-256 vào bộ nhớ tạm!');
       }
-
-      document.getElementById('rel-copy-btn').addEventListener('click', (e) => {
-        copySha(e.currentTarget, '📋 Sao chép mã SHA-256');
-      });
-      document.getElementById('hero-hash-btn').addEventListener('click', () => {
-        if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(currentSha).then(() => {
-          const shortEl = document.getElementById('hero-hash-short');
-          const old = shortEl.textContent;
-          shortEl.textContent = 'Đã sao chép!';
-          setTimeout(() => { shortEl.textContent = old; }, 1600);
-        });
-      });
+      document.getElementById('rel-copy-btn').addEventListener('click', copySha);
+      document.getElementById('hero-hash-btn').addEventListener('click', copySha);
 
       fetch('./version.json', { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
@@ -1299,9 +1896,8 @@
           document.getElementById('nav-version').textContent = verTag;
           document.getElementById('hero-ver').textContent = verTag;
           document.getElementById('rel-ver-title').textContent = verTag;
-          if (data.versionCode) {
-            document.getElementById('rel-build').textContent = `Build #${data.versionCode}`;
-          }
+          document.getElementById('sticky-ver').textContent = verTag;
+          if (data.versionCode) document.getElementById('rel-build').textContent = `Build #${data.versionCode}`;
           if (data.sizeBytes) {
             const mb = (data.sizeBytes / (1024 * 1024)).toFixed(2) + ' MB';
             document.getElementById('hero-size').textContent = mb;
@@ -1311,9 +1907,7 @@
             const localOrRemote = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
               ? `./downloads/TheGioiNuocTool-v${data.versionName}.apk`
               : data.apkUrl;
-            document.querySelectorAll('.js-apk-link').forEach((a) => {
-              a.setAttribute('href', localOrRemote);
-            });
+            document.querySelectorAll('.js-apk-link').forEach((a) => a.setAttribute('href', localOrRemote));
           }
           if (data.sha256) {
             currentSha = data.sha256;
@@ -1335,7 +1929,7 @@
             }
           }
         })
-        .catch(() => { /* Keep built-in fallback values on file:// */ });
+        .catch(() => {});
     })();
   </script>
 </body>

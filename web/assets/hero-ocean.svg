@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#020712" />
+      <stop offset="52%" stop-color="#061428" />
+      <stop offset="100%" stop-color="#0a2444" />
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="76%" cy="54%" r="44%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.28" />
+      <stop offset="45%" stop-color="#0284c7" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#020712" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="amberBeacon" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#08203e" stop-opacity="0.92" />
+      <stop offset="45%" stop-color="#051326" stop-opacity="0.97" />
+      <stop offset="100%" stop-color="#020711" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="beamGrad" x1="0" y1="1" x2="0.4" y2="0">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="leftVignette" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#040b16" stop-opacity="0.94" />
+      <stop offset="45%" stop-color="#040b16" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#040b16" stop-opacity="0.08" />
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Deep twilight sky -->
+  <rect width="1600" height="900" fill="url(#skyGrad)" />
+  <rect width="1600" height="900" fill="url(#cyanGlow)" />
+
+  <!-- Subtle stars / mist specks -->
+  <g fill="#bae6fd" opacity="0.35">
+    <circle cx="940" cy="120" r="1.5" />
+    <circle cx="1120" cy="84" r="1.8" />
+    <circle cx="1280" cy="155" r="1.2" />
+    <circle cx="1430" cy="110" r="2" />
+    <circle cx="1040" cy="210" r="1.3" />
+    <circle cx="1360" cy="240" r="1.6" />
+    <circle cx="810" cy="170" r="1.1" />
+  </g>
+
+  <!-- Holographic sonar rings centered behind floating base -->
+  <g transform="translate(1210, 520)" fill="none" stroke="#00e5ff">
+    <circle r="160" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="10 8" />
+    <circle r="245" stroke-opacity="0.13" stroke-width="1.2" stroke-dasharray="18 12" />
+    <circle r="335" stroke-opacity="0.09" stroke-width="1" />
+    <circle r="440" stroke-opacity="0.06" stroke-width="1" stroke-dasharray="6 14" />
+  </g>
+
+  <!-- Volumetric light beams -->
+  <polygon points="1185,480 1050,60 1230,60" fill="url(#beamGrad)" />
+  <polygon points="1310,490 1350,40 1510,90" fill="url(#beamGrad)" opacity="0.65" />
+
+  <!-- Distant ocean horizon -->
+  <rect x="0" y="545" width="1600" height="355" fill="url(#waterGrad)" />
+  <line x1="0" y1="545" x2="1600" y2="545" stroke="#00e5ff" stroke-opacity="0.24" stroke-width="1.5" />
+
+  <!-- Stylized Floating Ocean Survival Fortress (Right side) -->
+  <g transform="translate(940, 310)">
+    <!-- Water reflection shadow -->
+    <ellipse cx="290" cy="245" rx="285" ry="22" fill="#00e5ff" opacity="0.14" filter="url(#softGlow)" />
+    <!-- Floating hull & pontoons -->
+    <polygon points="40,235 545,235 520,256 68,256" fill="#09182e" stroke="#1e40af" stroke-width="2" />
+    <rect x="70" y="216" width="445" height="22" rx="4" fill="#0d223f" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" />
+
+    <!-- Main industrial deck & factory towers -->
+    <rect x="115" y="152" width="145" height="66" rx="4" fill="#0c1f3a" stroke="#38bdf8" stroke-opacity="0.4" />
+    <rect x="132" y="114" width="66" height="40" rx="3" fill="#0f284a" stroke="#00e5ff" stroke-opacity="0.45" />
+    <!-- Glowing hydro-turbine core -->
+    <circle cx="295" cy="176" r="34" fill="#08162b" stroke="#00e5ff" stroke-width="2.5" filter="url(#softGlow)" />
+    <circle cx="295" cy="176" r="19" fill="#00e5ff" fill-opacity="0.25" stroke="#7dd3fc" stroke-width="1.5" />
+    <circle cx="295" cy="176" r="6" fill="#00e5ff" />
+
+    <!-- Right tower & radar mast -->
+    <rect x="345" y="132" width="128" height="86" rx="4" fill="#0a1b34" stroke="#38bdf8" stroke-opacity="0.38" />
+    <rect x="372" y="88" width="52" height="46" rx="3" fill="#0f2646" stroke="#38bdf8" stroke-opacity="0.45" />
+    <line x1="398" y1="88" x2="398" y2="26" stroke="#7dd3fc" stroke-width="2.5" />
+    <path d="M376 44 Q398 22 420 44" fill="none" stroke="#00e5ff" stroke-width="2" />
+
+    <!-- Cargo crane silhouette -->
+    <path d="M104 216 L104 92 L222 52 L228 62 L116 102 L116 216 Z" fill="#10294b" stroke="#38bdf8" stroke-opacity="0.32" />
+    <line x1="210" y1="60" x2="210" y2="128" stroke="#7dd3fc" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 3" />
+
+    <!-- Warm amber navigation & window lights -->
+    <g fill="#fbbf24">
+      <rect x="145" y="130" width="12" height="6" rx="1" />
+      <rect x="164" y="130" width="12" height="6" rx="1" />
+      <rect x="136" y="172" width="18" height="8" rx="1" />
+      <rect x="164" y="172" width="18" height="8" rx="1" />
+      <rect x="364" y="156" width="16" height="7" rx="1" />
+      <rect x="390" y="156" width="16" height="7" rx="1" />
+      <rect x="416" y="156" width="16" height="7" rx="1" />
+    </g>
+    <circle cx="398" cy="24" r="14" fill="url(#amberBeacon)" />
+    <circle cx="398" cy="24" r="3.5" fill="#fef08a" />
+  </g>
+
+  <!-- Bioluminescent wave currents -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M-20 620 Q280 585 580 625 T1180 615 T1640 630" stroke="#00e5ff" stroke-opacity="0.22" stroke-width="2" />
+    <path d="M-20 685 Q340 650 700 695 T1360 675 T1640 700" stroke="#38bdf8" stroke-opacity="0.16" stroke-width="1.8" />
+    <path d="M-20 760 Q320 725 690 770 T1380 755 T1640 780" stroke="#00e5ff" stroke-opacity="0.12" stroke-width="1.5" />
+    <path d="M180 830 Q520 800 920 835 T1580 820" stroke="#22c55e" stroke-opacity="0.12" stroke-width="1.5" />
+  </g>
+
+  <!-- Left contrast vignette so text stays crisp -->
+  <rect width="1600" height="900" fill="url(#leftVignette)" />
+</svg>

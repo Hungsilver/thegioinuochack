@@ -1,6 +1,6 @@
-param(
+﻿param(
     [string]$DownloadBaseUrl = "https://h-edutech.io.vn/downloads",
-    [string]$Changelog = "- Ban phat hanh Release APK ky khoa co dinh`n- Tich hop tu dong cap nhat trong app (OTA) tu h-edutech.io.vn`n- Ho tro Auto Hop Nhat (Merge-2 Turbo) + Bong bong noi kieu Messenger"
+    [string]$Changelog = "- Bản phát hành Release APK ký khóa cố định (cập nhật đè không mất cài đặt)`n- Tích hợp tự động cập nhật trong app (OTA) qua h-edutech.io.vn`n- Hỗ trợ Auto Hợp Nhất (Merge-2 Turbo) + Bong bóng nổi kiểu Messenger"
 )
 
 $ErrorActionPreference = "Stop"
