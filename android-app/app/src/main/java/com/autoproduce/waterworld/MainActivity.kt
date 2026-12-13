@@ -128,12 +128,12 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Pal.BG2)
             setPadding(dpi(6), dpi(6), dpi(6), dpi(8))
         }
-        listOf("🏠" to "Trang chủ", "🌾" to "Nông trại", "🧩" to "Hợp nhất", "📜" to "Nhật ký").forEachIndexed { i, (ic, name) ->
+        listOf("🏠" to "Trang chủ", "🌾" to "Nông trại", "🧩" to "Hợp nhất", "🛰️" to "Tình báo", "📜" to "Nhật ký").forEachIndexed { i, (ic, name) ->
             tabBar.addView(vbox {
                 gravity = Gravity.CENTER
                 setPadding(0, dpi(6), 0, dpi(6))
-                addView(text(ic, 19f).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
-                addView(text(name, 11.5f, Pal.SUB).apply { gravity = Gravity.CENTER; setPadding(0, dpi(3), 0, 0) }, lp(MATCH, WRAP))
+                addView(text(ic, 18f).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+                addView(text(name, 10.5f, Pal.SUB).apply { gravity = Gravity.CENTER; setPadding(0, dpi(3), 0, 0) }, lp(MATCH, WRAP))
                 isClickable = true
                 setOnClickListener { showTab(i) }
             }, lp(0, WRAP, 1f))
@@ -187,6 +187,7 @@ class MainActivity : AppCompatActivity() {
             !t.serviceOn -> "Bong bóng đang tắt"
             t.mode == Mode.FARM -> "Nông trại • ${t.status}"
             t.mode == Mode.MERGE -> "Hợp nhất • ${t.status}"
+            t.mode == Mode.INTEL -> "Tình báo • ${t.status}"
             else -> t.error?.takeIf { t.phase == Phase.ERROR } ?: "Sẵn sàng — chạm bong bóng trong game"
         }
         heroDot.background = round(if (t.serviceOn) Pal.phase(if (t.phase == Phase.IDLE) Phase.WORKING else t.phase) else Pal.DIM, 999f)
@@ -201,7 +202,7 @@ class MainActivity : AppCompatActivity() {
             (v.getChildAt(1) as TextView).setTextColor(if (k == i) Pal.CYAN else Pal.SUB)
         }
         content.removeAllViews()
-        content.addView(when (i) { 0 -> homeTab(); 1 -> farmTab(); 2 -> mergeTab(); else -> logTab() })
+        content.addView(when (i) { 0 -> homeTab(); 1 -> farmTab(); 2 -> mergeTab(); 3 -> intelTab(); else -> logTab() })
         renderLive?.invoke(Live.get())
         renderLog?.invoke(Logbook.snapshot())
     }
@@ -235,19 +236,22 @@ class MainActivity : AppCompatActivity() {
 
         val farmStats = text("", 13f, Pal.SUB)
         val mergeStats = text("", 13f, Pal.SUB)
+        val intelStats = text("", 13f, Pal.SUB)
         addView(hbox(12) {
             addView(statCard("🌾", "Nông trại", Pal.FARM, farmStats) { showTab(1) }, lp(0, MATCH, 1f))
             addView(statCard("🧩", "Hợp nhất", Pal.MERGE, mergeStats) { showTab(2) }, lp(0, MATCH, 1f))
         })
+        addView(statCard("🛰️", "Tình báo liên minh", Pal.INTEL, intelStats) { showTab(3) }, lp(MATCH, WRAP))
         renderLive = { t ->
             farmStats.text = "Thu hoạch ${t.harvested}\nĐã gieo ${t.planted}\n${t.farmRounds} vòng"
             mergeStats.text = "Gộp ${t.merges}\nGiao đơn ${t.orders}\nSinh đồ ${t.spawns}"
+            intelStats.text = "Xuất quân ${t.intelDispatched} • Nhận thưởng ${t.intelClaimed}"
         }
 
         addView(card("Cách dùng") {
             listOf(
                 "1" to "Bấm “Bật bong bóng” và cho phép ghi màn hình (chọn Toàn màn hình).",
-                "2" to "Vào game. Mở Nông trại (chạm 1 ô đất) hoặc màn hình Hợp nhất.",
+                "2" to "Vào game. Mở Nông trại (chạm 1 ô đất), Hợp nhất, hoặc Tình báo liên minh.",
                 "3" to "Chạm bong bóng → Bắt đầu. Chạm ra ngoài bảng để đóng, kéo bong bóng xuống ✕ để tắt.",
             ).forEach { (n, s) ->
                 addView(hbox(12) {
@@ -487,6 +491,37 @@ class MainActivity : AppCompatActivity() {
         val stats = text("", 13.5f, Pal.TEXT)
         addView(card("Thống kê phiên này") { addView(stats) })
         renderLive = { t -> stats.text = "Gộp ${t.merges} • Giao đơn ${t.orders} • Sinh đồ ${t.spawns}\n${t.mergeSummary}" }
+    }
+
+    // ------------------------------------------------------------------ intel
+
+    private fun intelTab(): View = page {
+        val n = settings().intel
+        addView(card("Tình báo liên minh", "Chạy liên tục cả 3 hạm đội: tự nhận thưởng (✓), xuất quân nối tiếp không để hạm đội nhàn rỗi, canh trực tiếp trên bản đồ khi cả 3 hạm đội đang bận.") {
+            addView(switchRow("Tự nhận thưởng (✓)", "Chạm trực tiếp các ghim đã xong (không bấm Nhận Tất Cả khi bị khóa VIP)", n.claimRewards) { v ->
+                save { it.copy(intel = it.intel.copy(claimRewards = v)) }
+            })
+            addView(switchRow("Ưu tiên nhiệm vụ hiếm", "Chạy Vàng → Tím → Xanh trước", n.highRarityFirst) { v ->
+                save { it.copy(intel = it.intel.copy(highRarityFirst = v)) }
+            })
+            addView(switchRow("Chờ hạm đội bận", "Khi cả 3 hạm đội đang bận, canh trên bản đồ đến khi có hạm đội về là chạy tiếp ngay", n.waitForFleet) { v ->
+                save { it.copy(intel = it.intel.copy(waitForFleet = v)) }
+            })
+            addView(stepper("Thời gian chờ tối thiểu", n.fleetWaitSec, 5, 60, 5, { "${it}s" }) { v ->
+                save { it.copy(intel = it.intel.copy(fleetWaitSec = v)) }
+            })
+            addView(stepper("Giới hạn lượt xuất quân", n.maxMissions, 10, 200, 10, { "$it" }) { v ->
+                save { it.copy(intel = it.intel.copy(maxMissions = v)) }
+            })
+        })
+        addView(card("Bảo vệ an toàn") {
+            addView(text("• Không bao giờ bấm nút xám “Nhận Tất Cả” (tránh mở gói Thẻ Tháng).", 13f, Pal.GOLD))
+            addView(text("• Nhiệm vụ Điều tra trụ sở chỉ chọn Trinh Sát (không bấm Chiêu Mộ tập kết).", 13f, Pal.GOLD))
+            addView(text("• Không bấm >> tăng tốc hay nút Sửa Chữa trong bảng Chọn Hạm Đội.", 13f, Pal.GOLD))
+        })
+        val stats = text("", 13.5f, Pal.TEXT)
+        addView(card("Thống kê phiên này") { addView(stats) })
+        renderLive = { t -> stats.text = "Xuất quân ${t.intelDispatched} • Nhận thưởng ${t.intelClaimed}\n${t.intelSummary}" }
     }
 
     // ------------------------------------------------------------------ log

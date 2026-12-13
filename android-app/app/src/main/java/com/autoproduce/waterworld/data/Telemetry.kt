@@ -6,7 +6,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
-enum class Mode { NONE, FARM, MERGE }
+enum class Mode { NONE, FARM, MERGE, INTEL }
 
 enum class Phase { IDLE, WORKING, WAITING, ERROR }
 
@@ -29,6 +29,10 @@ data class Telemetry(
     val orders: Int = 0,
     val spawns: Int = 0,
     val mergeSummary: String = "Chưa chạy",
+    // intel
+    val intelDispatched: Int = 0,
+    val intelClaimed: Int = 0,
+    val intelSummary: String = "Chưa chạy",
     val startedAt: Long = 0L,
 )
 
@@ -61,6 +65,11 @@ object Logbook {
         }
         try { Log.i("TGNAuto", msg) } catch (_: Throwable) { /* JVM unit tests */ }
         listeners.forEach { it(snap) }
+    }
+
+    /** Writes diagnostic trace only to Android Logcat (never shown in the user-facing log list). */
+    fun debug(msg: String) {
+        try { Log.d("TGNAuto", msg) } catch (_: Throwable) { /* JVM unit tests */ }
     }
 
     fun clear() {

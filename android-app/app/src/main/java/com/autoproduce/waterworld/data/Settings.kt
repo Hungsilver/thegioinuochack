@@ -66,9 +66,18 @@ data class MergeSettings(
     val energyWaitMin: Int = 20,
 )
 
+data class IntelSettings(
+    val claimRewards: Boolean = true,
+    val highRarityFirst: Boolean = true,
+    val waitForFleet: Boolean = true,
+    val fleetWaitSec: Int = 15,
+    val maxMissions: Int = 60,
+)
+
 data class AppSettings(
     val farm: FarmSettings = FarmSettings(),
     val merge: MergeSettings = MergeSettings(),
+    val intel: IntelSettings = IntelSettings(),
     val updateUrl: String = BuildConfig.DEFAULT_UPDATE_URL,
     val autoCheckUpdates: Boolean = true,
 )
@@ -117,6 +126,13 @@ object SettingsStore {
             put("waitForEnergy", s.merge.waitForEnergy)
             put("energyWaitMin", s.merge.energyWaitMin)
         })
+        put("intel", JSONObject().apply {
+            put("claimRewards", s.intel.claimRewards)
+            put("highRarityFirst", s.intel.highRarityFirst)
+            put("waitForFleet", s.intel.waitForFleet)
+            put("fleetWaitSec", s.intel.fleetWaitSec)
+            put("maxMissions", s.intel.maxMissions)
+        })
         put("updateUrl", s.updateUrl)
         put("autoCheckUpdates", s.autoCheckUpdates)
     }
@@ -127,6 +143,7 @@ object SettingsStore {
         val d = AppSettings()
         val f = o.optJSONObject("farm")
         val m = o.optJSONObject("merge")
+        val n = o.optJSONObject("intel")
         val farm = if (f == null) d.farm else {
             val pr = ints(f.optJSONArray("priority")).filter { it in 0 until Seeds.ALL.size }.distinct()
             val fullPr = pr + Seeds.ALL.map { it.slot }.filter { it !in pr }
@@ -149,9 +166,17 @@ object SettingsStore {
             waitForEnergy = m.optBoolean("waitForEnergy", d.merge.waitForEnergy),
             energyWaitMin = m.optInt("energyWaitMin", d.merge.energyWaitMin).coerceIn(5, 240),
         )
+        val intel = if (n == null) d.intel else IntelSettings(
+            claimRewards = n.optBoolean("claimRewards", d.intel.claimRewards),
+            highRarityFirst = n.optBoolean("highRarityFirst", d.intel.highRarityFirst),
+            waitForFleet = n.optBoolean("waitForFleet", d.intel.waitForFleet),
+            fleetWaitSec = n.optInt("fleetWaitSec", d.intel.fleetWaitSec).coerceIn(5, 60),
+            maxMissions = n.optInt("maxMissions", d.intel.maxMissions).coerceIn(10, 200),
+        )
         return AppSettings(
             farm = farm,
             merge = merge,
+            intel = intel,
             updateUrl = o.optString("updateUrl", d.updateUrl).ifBlank { d.updateUrl },
             autoCheckUpdates = o.optBoolean("autoCheckUpdates", d.autoCheckUpdates),
         )

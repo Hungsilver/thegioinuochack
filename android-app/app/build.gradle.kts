@@ -27,8 +27,8 @@ android {
         applicationId = "com.autoproduce.waterworld"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "6.0.0"
+        versionCode = 12
+        versionName = "6.1.0"
         buildConfigField("String", "DEFAULT_UPDATE_URL", "\"$defaultUpdateUrl\"")
     }
 
@@ -49,6 +49,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+        }
         release {
             isMinifyEnabled = false
             val releaseSign = signingConfigs.getByName("release")

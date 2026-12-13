@@ -26,6 +26,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.autoproduce.waterworld.bot.Device
 import com.autoproduce.waterworld.bot.FarmBot
+import com.autoproduce.waterworld.bot.IntelBot
 import com.autoproduce.waterworld.bot.MergeBot
 import com.autoproduce.waterworld.bot.StopBot
 import com.autoproduce.waterworld.core.Frame
@@ -39,6 +40,7 @@ import com.autoproduce.waterworld.data.PlotView
 import com.autoproduce.waterworld.data.SettingsStore
 import com.autoproduce.waterworld.ui.BubbleOverlay
 import com.autoproduce.waterworld.vision.FarmVision
+import com.autoproduce.waterworld.vision.IntelVision
 import com.autoproduce.waterworld.vision.MergeVision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -295,13 +297,16 @@ class ScreenCaptureService : Service() {
         job?.cancel()
         val now = System.currentTimeMillis()
         Live.update { it.copy(mode = mode, phase = Phase.WORKING, error = null, status = "Đang khởi động…", startedAt = now) }
-        overlay?.collapse()
+        val minSeq = synchronized(lock) { cached = null; rawSeq }
+        overlay?.collapse(animate = false)
         job = scope.launch {
-            delay(450L) // let the panel close animation finish before the first screenshot
+            delay(200L) // let WindowManager finish removing the overlay card before capturing
+            withContext(Dispatchers.Default) { grab(minSeq, 450L) }
             try {
                 when (mode) {
                     Mode.FARM -> runFarm()
                     Mode.MERGE -> runMerge()
+                    Mode.INTEL -> runIntel()
                     Mode.NONE -> {}
                 }
                 Live.update { it.copy(mode = Mode.NONE, phase = Phase.IDLE) }
@@ -366,6 +371,26 @@ class ScreenCaptureService : Service() {
         )
         Logbook.log("[Hợp nhất] Xong: ${Live.get().mergeSummary}")
         Live.update { it.copy(status = "Hợp nhất xong • ${it.mergeSummary}") }
+    }
+
+    private suspend fun runIntel() {
+        val bot = IntelBot(PhoneDevice(), IntelVision(), { SettingsStore.get(this).intel })
+        val base = Live.get()
+        bot.run(
+            status = { s -> Live.update { it.copy(status = s) } },
+            onStats = { st ->
+                Live.update {
+                    it.copy(
+                        intelDispatched = base.intelDispatched + st.dispatched,
+                        intelClaimed = base.intelClaimed + st.claimed,
+                        intelSummary = "+${st.dispatched} xuất quân • +${st.claimed} nhận thưởng",
+                    )
+                }
+            },
+            waiting = { w -> Live.update { it.copy(phase = if (w) Phase.WAITING else Phase.WORKING) } },
+        )
+        Logbook.log("[Tình báo] Xong: ${Live.get().intelSummary}")
+        Live.update { it.copy(status = "Tình báo xong • ${it.intelSummary}") }
     }
 
     private fun stopBot(reason: String) {

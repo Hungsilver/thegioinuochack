@@ -1,0 +1,348 @@
+package com.autoproduce.waterworld.bot
+
+import com.autoproduce.waterworld.core.Frame
+import com.autoproduce.waterworld.core.PointF2
+import com.autoproduce.waterworld.data.IntelSettings
+import com.autoproduce.waterworld.data.Logbook
+import com.autoproduce.waterworld.vision.IntelPin
+import com.autoproduce.waterworld.vision.IntelScreen
+import com.autoproduce.waterworld.vision.IntelVision
+import com.autoproduce.waterworld.vision.PinRarity
+import com.autoproduce.waterworld.vision.PinState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.coroutines.coroutineContext
+import kotlin.math.max
+
+/**
+ * Automated runner for "Tình Báo Liên Minh" (World Intelligence), keeping all 3 fleets
+ * saturated back-to-back without blind sleeps:
+ *  - Claims completed (✅) missions directly (never taps grey "Nhận Tất Cả" VIP paywall).
+ *  - Dispatches ready missions continuously across Fleets I/II/III (Gold -> Purple -> Blue),
+ *    handling standard target popups and enemy HQ "Trinh Sát" (never "Chiêu Mộ" Rally).
+ *  - When all 3 fleets are busy, watches the live World Map 3-fleet status bar / Intel badge
+ *    and jumps straight back into Intel the exact moment a fleet becomes "Nhàn Rỗi".
+ */
+class IntelBot(
+    private val dev: Device,
+    private val vision: IntelVision,
+    private val settings: () -> IntelSettings,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    data class Stats(var dispatched: Int = 0, var claimed: Int = 0, var waited: Int = 0)
+
+    val stats = Stats()
+    private val cooldowns = HashMap<Long, Long>() // quantized pin key -> timestamp
+    private val failCounts = HashMap<Long, Int>()
+    private var pendingPinKey: Long? = null
+    private var knownIdleFleets: Int = -1
+    private var unknownStreak = 0
+    private var emptyMapStreak = 0
+    private var waitCycles = 0
+
+    suspend fun run(status: (String) -> Unit, onStats: (Stats) -> Unit, waiting: (Boolean) -> Unit) {
+        var prefetched: Frame? = null
+        while (coroutineContext.isActive && stats.dispatched < settings().maxMissions) {
+            val f = prefetched ?: dev.frame()
+            prefetched = null
+            val screen = vision.classifyScreen(f)
+            if (screen != IntelScreen.UNKNOWN) unknownStreak = 0
+            if (screen != IntelScreen.INTEL_MAP) emptyMapStreak = 0
+            Logbook.debug("[Intel] seq=${f.seq} screen=$screen idle=$knownIdleFleets")
+
+            when (screen) {
+                IntelScreen.REWARD -> {
+                    waiting(false)
+                    status("Đóng bảng nhận thưởng…")
+                    dev.tap(vision.rewardDismissPoint(f))
+                    waitAwayFrom(f.seq, IntelScreen.REWARD, 1500L)
+                    delay(80L)
+                }
+
+                IntelScreen.FLEET_PICKER -> {
+                    val fp = vision.analyzeFleetPicker(f)
+                    if (fp.ready) {
+                        waiting(false)
+                        status("Xuất quân…")
+                        dev.tap(fp.xuatQuan)
+                        val next = waitAwayFrom(f.seq, IntelScreen.FLEET_PICKER, 2200L)
+                        if (next != null) {
+                            pendingPinKey?.let { cooldowns[it] = clock(); failCounts.remove(it) }
+                            pendingPinKey = null
+                            knownIdleFleets = (fp.idleCount - 1).coerceAtLeast(0)
+                            stats.dispatched++
+                            waitCycles = 0
+                            Logbook.log("[Tình báo] Xuất quân #${stats.dispatched} (còn $knownIdleFleets hạm đội rảnh)")
+                            onStats(stats)
+                            delay(80L)
+                        } else {
+                            delay(150L)
+                        }
+                    } else if (fp.anyIdleRow >= 0) {
+                        waiting(false)
+                        status("Chọn hạm đội nhàn rỗi…")
+                        dev.tap(vision.rowCheckboxPoint(fp.anyIdleRow))
+                        delay(160L)
+                    } else {
+                        // All 3 fleets busy — NEVER tap >> recall/speedup; return to World Map watcher.
+                        knownIdleFleets = 0
+                        pendingPinKey = null
+                        status("3/3 hạm đội bận — đóng bảng…")
+                        dev.tap(fp.closeBtn)
+                        waitAwayFrom(f.seq, IntelScreen.FLEET_PICKER, 1800L)
+                        if (!settings().waitForFleet) {
+                            Logbook.log("[Tình báo] Cả 3 hạm đội đang bận — dừng")
+                            return
+                        }
+                        prefetched = waitWorldWatcher(status, waiting, onStats)
+                    }
+                }
+
+                IntelScreen.TARGET_POPUP -> {
+                    waiting(false)
+                    val btn = vision.findTargetActionButton(f)
+                    if (btn != null) {
+                        status("Mở chọn hạm đội…")
+                        dev.tap(btn)
+                        prefetched = waitAwayFrom(f.seq, IntelScreen.TARGET_POPUP, 2200L)
+                    } else {
+                        delay(200L)
+                    }
+                }
+
+                IntelScreen.CITY_SCOUT -> {
+                    waiting(false)
+                    val scoutBtn = vision.findCityScoutButton(f)
+                    if (scoutBtn != null) {
+                        status("Điều tra trụ sở (Trinh sát)…")
+                        dev.tap(scoutBtn)
+                        prefetched = waitAwayFrom(f.seq, IntelScreen.CITY_SCOUT, 2200L)
+                    } else {
+                        delay(200L)
+                    }
+                }
+
+                IntelScreen.WORLD_MAP -> {
+                    val idle = vision.countIdleFleetsOnWorldMap(f)
+                    val hasCheck = vision.hasWorldIntelCheckmark(f)
+                    knownIdleFleets = idle
+                    val s = settings()
+                    if (idle > 0 || (hasCheck && s.claimRewards)) {
+                        waiting(false)
+                        status(if (idle > 0) "$idle hạm đội rảnh — mở Tình báo…" else "Có thưởng (✓) — mở Tình báo…")
+                        dev.tap(vision.intelButtonPoint(f))
+                        waitUntilScreen(f.seq, 2500L) { it == IntelScreen.INTEL_MAP || it == IntelScreen.REWARD }
+                        delay(280L) // let Intel map pins drop-in animation render before scanning
+                    } else {
+                        if (!s.waitForFleet) {
+                            Logbook.log("[Tình báo] Cả 3 hạm đội đang bận — dừng")
+                            return
+                        }
+                        prefetched = waitWorldWatcher(status, waiting, onStats)
+                    }
+                }
+
+                IntelScreen.INTEL_MAP -> {
+                    val s = settings()
+                    val pins = vision.scanPins(f)
+                    val claimables = pins.filter { it.state == PinState.CLAIMABLE }
+                    val inProgCount = pins.count { it.state == PinState.IN_PROGRESS }
+                    val now = clock()
+                    val readyPins = selectReadyPins(pins, now, s.highRarityFirst)
+                    Logbook.debug("[Intel] map pins total=${pins.size} claim=${claimables.size} ready=${readyPins.size} prog=$inProgCount")
+
+                    if (s.claimRewards && claimables.isNotEmpty()) {
+                        emptyMapStreak = 0
+                        waiting(false)
+                        waitCycles = 0
+                        if (vision.isClaimAllEnabled(f)) {
+                            status("Nhận tất cả (${claimables.size})…")
+                            dev.tap(vision.claimAllPoint(f))
+                            prefetched = waitUntilScreen(f.seq, 2000L) { it == IntelScreen.REWARD }
+                        } else {
+                            val target = claimables.first()
+                            status("Nhận thưởng nhiệm vụ…")
+                            dev.tap(target.center)
+                            val rf = waitUntilScreen(f.seq, 1800L) { it == IntelScreen.REWARD }
+                            if (rf != null) {
+                                dev.tap(vision.rewardDismissPoint(rf))
+                                waitAwayFrom(rf.seq, IntelScreen.REWARD, 1500L)
+                                delay(80L)
+                            }
+                            cooldowns.remove(pinKey(target.center))
+                            stats.claimed++
+                            Logbook.log("[Tình báo] Đã nhận thưởng #${stats.claimed}")
+                            onStats(stats)
+                        }
+                        continue
+                    }
+
+                    if (readyPins.isNotEmpty()) {
+                        emptyMapStreak = 0
+                        if (knownIdleFleets == 0) {
+                            // Wait on World Map so we see the exact second any fleet becomes Nhàn Rỗi.
+                            status("3/3 hạm đội đang chạy — ra bản đồ chờ…")
+                            if (!vision.hasIntelBackButton(f)) {
+                                dev.tap(PointF2(540f, f.yb(1700)))
+                                delay(220L)
+                            }
+                            dev.tap(vision.intelBackButtonPoint(f))
+                            prefetched = waitUntilScreen(f.seq, 2200L) { it == IntelScreen.WORLD_MAP }
+                            continue
+                        }
+                        waiting(false)
+                        waitCycles = 0
+                        val pin = readyPins.first()
+                        val key = pinKey(pin.center)
+                        status("Đi tới ${rarityLabel(pin)}…")
+                        dev.tap(pin.center)
+                        delay(220L)
+                        val mid = dev.frame(f.seq, 350L)
+                        val midScr = vision.classifyScreen(mid)
+                        if (midScr == IntelScreen.REWARD) {
+                            dev.tap(vision.rewardDismissPoint(mid))
+                            waitAwayFrom(mid.seq, IntelScreen.REWARD, 1500L)
+                            delay(80L)
+                            continue
+                        }
+                        if (midScr != IntelScreen.INTEL_MAP) {
+                            pendingPinKey = key
+                            prefetched = mid
+                            continue
+                        }
+                        pendingPinKey = key
+                        dev.tap(pin.center)
+                        val next = waitUntilScreen(mid.seq, 2500L) { it != IntelScreen.INTEL_MAP }
+                        if (next != null) {
+                            prefetched = next
+                        } else {
+                            pendingPinKey = null
+                            val n = (failCounts[key] ?: 0) + 1
+                            failCounts[key] = n
+                            if (n >= 2) {
+                                cooldowns[key] = clock()
+                                Logbook.log("[Tình báo] Bỏ qua ghim không mở được (${pin.center.x.toInt()},${pin.center.y.toInt()})")
+                            }
+                        }
+                        continue
+                    }
+
+                    val hasInProgress = inProgCount > 0 || cooldowns.values.any { now - it < DISPATCH_COOLDOWN_MS }
+                    if (hasInProgress && waitCycles < MAX_INTEL_POLLS) {
+                        emptyMapStreak = 0
+                        waitCycles++
+                        waitMarch(status, waiting, onStats)
+                    } else if (++emptyMapStreak < EMPTY_MAP_CONFIRM_FRAMES) {
+                        // Guard against Intel map zoom-in / transition frames before pins render.
+                        Logbook.debug("[Intel] empty map confirm $emptyMapStreak/$EMPTY_MAP_CONFIRM_FRAMES")
+                        delay(250L)
+                        prefetched = dev.frame(f.seq, 400L)
+                    } else {
+                        waiting(false)
+                        Logbook.log("[Tình báo] Hoàn tất: xuất quân ${stats.dispatched}, nhận thưởng ${stats.claimed}")
+                        status("Đã xong hết nhiệm vụ Tình báo")
+                        return
+                    }
+                }
+
+                IntelScreen.UNKNOWN -> {
+                    if (++unknownStreak >= 6) {
+                        throw StopBot("Không thấy màn hình Tình báo liên minh hoặc Bản đồ thế giới")
+                    }
+                    status("Đang dò màn hình game…")
+                    delay(280L)
+                }
+            }
+        }
+    }
+
+    internal fun selectReadyPins(pins: List<IntelPin>, nowMs: Long, highRarityFirst: Boolean): List<IntelPin> {
+        val list = pins.filter { pin ->
+            if (pin.state != PinState.READY) return@filter false
+            val key = pinKey(pin.center)
+            if ((failCounts[key] ?: 0) >= 2) return@filter false
+            val cd = cooldowns[key]
+            cd == null || nowMs - cd >= DISPATCH_COOLDOWN_MS
+        }
+        return if (highRarityFirst) list.sortedBy { it.rarity.rank } else list
+    }
+
+    /** Polls the live 3-fleet status bar on World Map every ~450ms until at least 1 fleet becomes idle or Intel shows ✅. */
+    private suspend fun waitWorldWatcher(status: (String) -> Unit, waiting: (Boolean) -> Unit, onStats: (Stats) -> Unit): Frame? {
+        waiting(true)
+        val timeoutMs = max(settings().fleetWaitSec, MAX_WORLD_WAIT_SEC) * 1000L
+        val startMs = clock()
+        var accounted = false
+        var lastSeq = -1L
+        while (coroutineContext.isActive && clock() - startMs < timeoutMs) {
+            val cur = dev.frame(lastSeq, 450L)
+            lastSeq = cur.seq
+            val scr = vision.classifyScreen(cur)
+            if (scr != IntelScreen.WORLD_MAP) {
+                waiting(false)
+                return cur
+            }
+            val idle = vision.countIdleFleetsOnWorldMap(cur)
+            val hasCheck = vision.hasWorldIntelCheckmark(cur)
+            knownIdleFleets = idle
+            if (idle > 0 || (hasCheck && settings().claimRewards)) {
+                waiting(false)
+                return cur
+            }
+            if (!accounted) {
+                stats.waited++
+                onStats(stats)
+                accounted = true
+            }
+            val elapsedSec = ((clock() - startMs) / 1000L).toInt().coerceAtLeast(1)
+            status("3/3 hạm đội đang chạy — chờ hạm đội về (${elapsedSec}s)…")
+            delay(450L)
+        }
+        knownIdleFleets = -1
+        waiting(false)
+        return null
+    }
+
+    private suspend fun waitMarch(status: (String) -> Unit, waiting: (Boolean) -> Unit, onStats: (Stats) -> Unit) {
+        waiting(true)
+        status("Đang hành quân — chờ hoàn thành…")
+        delay(MARCH_POLL_MS)
+        stats.waited++
+        onStats(stats)
+        waiting(false)
+    }
+
+    private suspend fun waitAwayFrom(afterSeq: Long, cur: IntelScreen, timeoutMs: Long): Frame? =
+        waitUntilScreen(afterSeq, timeoutMs) { it != cur }
+
+    private suspend fun waitUntilScreen(afterSeq: Long, timeoutMs: Long, pred: (IntelScreen) -> Boolean): Frame? {
+        var seq = afterSeq
+        val end = clock() + timeoutMs
+        while (coroutineContext.isActive && clock() < end) {
+            val f = dev.frame(seq, 120L)
+            seq = f.seq
+            if (pred(vision.classifyScreen(f))) return f
+        }
+        return null
+    }
+
+    private fun pinKey(p: PointF2): Long {
+        val qx = (p.x / 40f).toInt().toLong()
+        val qy = (p.y / 40f).toInt().toLong()
+        return (qx shl 16) xor qy
+    }
+
+    private fun rarityLabel(p: IntelPin): String = when (p.rarity) {
+        PinRarity.GOLD -> "nhiệm vụ Vàng"
+        PinRarity.PURPLE -> "nhiệm vụ Tím"
+        PinRarity.BLUE -> "nhiệm vụ Xanh"
+    }
+
+    companion object {
+        private const val DISPATCH_COOLDOWN_MS = 45_000L
+        private const val MARCH_POLL_MS = 700L
+        private const val MAX_INTEL_POLLS = 180
+        private const val MAX_WORLD_WAIT_SEC = 120
+        private const val EMPTY_MAP_CONFIRM_FRAMES = 4
+    }
+}

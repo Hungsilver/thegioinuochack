@@ -8,7 +8,11 @@ import com.autoproduce.waterworld.core.RectI
 import com.autoproduce.waterworld.data.MergeSettings
 import com.autoproduce.waterworld.vision.CellKind
 import com.autoproduce.waterworld.vision.FarmScreen
+import com.autoproduce.waterworld.vision.IntelScreen
+import com.autoproduce.waterworld.vision.IntelVision
 import com.autoproduce.waterworld.vision.MergeVision
+import com.autoproduce.waterworld.vision.PinRarity
+import com.autoproduce.waterworld.vision.PinState
 import com.autoproduce.waterworld.vision.PlotState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -157,5 +161,112 @@ class MergeSelectedTest {
         assertEquals(CellKind.GENERATOR, cell.kind)
         val plan = MergeBot(Shots.NoDev, mv, { MergeSettings() }).plan(mv.classifyBoard(f, fit), true)
         assertTrue(plan.any { setOf(it.a.r to it.a.c, it.b.r to it.b.c) == setOf(2 to 5, 3 to 1) })
+    }
+}
+
+class IntelVisionTest {
+    private val iv = IntelVision()
+
+    @Test fun classifies_all_intel_screens() {
+        for (n in listOf("intel_map", "intel_map_all_blue", "intel_map_check", "intel_map_vip", "intel_map_selected", "intel_map_gold", "intel_map_inprog", "intel_map_gold_inprog")) {
+            assertEquals(n, IntelScreen.INTEL_MAP, iv.classifyScreen(Shots.frame("$n.jpg")))
+        }
+        assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world.jpg")))
+        assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world_check.jpg")))
+        assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world_garrison.jpg")))
+        for (n in listOf("intel_popup_sword", "intel_popup_heart", "intel_popup_flag", "intel_popup_box", "intel_popup_siren", "intel_popup_wrench")) {
+            assertEquals(n, IntelScreen.TARGET_POPUP, iv.classifyScreen(Shots.frame("$n.jpg")))
+        }
+        assertEquals(IntelScreen.CITY_SCOUT, iv.classifyScreen(Shots.frame("intel_popup_horn.jpg")))
+        assertEquals(IntelScreen.CITY_SCOUT, iv.classifyScreen(Shots.frame("intel_popup_city3.jpg")))
+        assertEquals(IntelScreen.FLEET_PICKER, iv.classifyScreen(Shots.frame("intel_fleet_ready.jpg")))
+        assertEquals(IntelScreen.FLEET_PICKER, iv.classifyScreen(Shots.frame("intel_fleet_row2_ready.jpg")))
+        assertEquals(IntelScreen.FLEET_PICKER, iv.classifyScreen(Shots.frame("intel_fleet_busy.jpg")))
+        assertEquals(IntelScreen.REWARD, iv.classifyScreen(Shots.frame("intel_reward.jpg")))
+    }
+
+    @Test fun non_intel_screens_return_unknown() {
+        for (n in listOf("base_now", "f1", "g1", "merge_board", "merge_energy", "merge_energy2", "merge_live1")) {
+            assertEquals(n, IntelScreen.UNKNOWN, iv.classifyScreen(Shots.frame("$n.jpg")))
+        }
+    }
+
+    @Test fun scans_rarities_claimables_and_in_progress_pins() {
+        val today = iv.scanPins(Shots.frame("intel_map.jpg"))
+        assertEquals(10, today.size)
+        assertEquals(1, today.count { it.rarity == PinRarity.PURPLE && it.state == PinState.READY })
+        assertEquals(9, today.count { it.rarity == PinRarity.BLUE && it.state == PinState.READY })
+
+        val checked = iv.scanPins(Shots.frame("intel_map_check.jpg"))
+        assertEquals(3, checked.count { it.state == PinState.CLAIMABLE })
+        assertEquals(1, checked.count { it.state == PinState.IN_PROGRESS })
+        assertTrue(checked.any { it.rarity == PinRarity.PURPLE && it.state == PinState.READY })
+        assertTrue(!iv.isClaimAllEnabled(Shots.frame("intel_map_check.jpg")))
+        assertTrue(iv.hasIntelBackButton(Shots.frame("intel_map.jpg")))
+        assertTrue(!iv.hasIntelBackButton(Shots.frame("intel_map_preview_check.jpg")))
+        assertTrue(!iv.isClaimAllEnabled(Shots.frame("intel_map_preview_check.jpg")))
+        assertTrue(!iv.hasIntelBackButton(Shots.frame("intel_map_selected.jpg")))
+        assertTrue(!iv.isClaimAllEnabled(Shots.frame("intel_map_selected.jpg")))
+
+        val liveDbg = Shots.frame("intel_debug_run1.jpg")
+        assertEquals(IntelScreen.INTEL_MAP, iv.classifyScreen(liveDbg))
+        val livePins = iv.scanPins(liveDbg)
+        assertTrue("Expected >= 7 ready pins on intel_debug_run1.jpg, got ${livePins}", livePins.count { it.state == PinState.READY } >= 7)
+    }
+
+    @Test fun detects_target_buttons_scout_and_fleet_picker_states() {
+        val flagBtn = iv.findTargetActionButton(Shots.frame("intel_popup_flag.jpg"))
+        assertNotNull(flagBtn)
+        assertEquals(539f, flagBtn!!.x, 20f)
+        assertEquals(1271f, flagBtn.y, 20f)
+
+        val scout = iv.findCityScoutButton(Shots.frame("intel_popup_horn.jpg"))
+        assertNotNull(scout)
+        assertEquals(778f, scout!!.x, 25f)
+
+        val scoutCity3 = iv.findCityScoutButton(Shots.frame("intel_popup_city3.jpg"))
+        assertNotNull(scoutCity3)
+        assertEquals(698f, scoutCity3!!.x, 25f)
+
+        val ready = iv.analyzeFleetPicker(Shots.frame("intel_fleet_ready.jpg"))
+        assertTrue(ready.ready)
+        assertEquals(0, ready.checkedRow)
+        assertEquals(3, ready.idleCount)
+
+        val row2Ready = iv.analyzeFleetPicker(Shots.frame("intel_fleet_row2_ready.jpg"))
+        assertTrue(row2Ready.ready)
+        assertEquals(1, row2Ready.checkedRow)
+        assertEquals(1, row2Ready.idleCount)
+
+        val busy = iv.analyzeFleetPicker(Shots.frame("intel_fleet_busy.jpg"))
+        assertTrue(!busy.ready)
+        assertEquals(-1, busy.anyIdleRow)
+        assertEquals(0, busy.idleCount)
+    }
+
+    @Test fun tracks_gold_purple_in_progress_and_world_3fleet_status() {
+        val goldMap = iv.scanPins(Shots.frame("intel_map_gold.jpg"))
+        assertEquals(1, goldMap.count { it.rarity == PinRarity.GOLD && it.state == PinState.READY })
+        assertEquals(2, goldMap.count { it.rarity == PinRarity.PURPLE && it.state == PinState.READY })
+        assertEquals(3, goldMap.count { it.state == PinState.CLAIMABLE })
+
+        val inprogMap = iv.scanPins(Shots.frame("intel_map_inprog.jpg"))
+        assertTrue(inprogMap.any { it.rarity == PinRarity.PURPLE && it.state == PinState.IN_PROGRESS })
+        assertTrue(inprogMap.any { it.rarity == PinRarity.BLUE && it.state == PinState.IN_PROGRESS })
+        assertTrue(inprogMap.any { it.rarity == PinRarity.GOLD && it.state == PinState.READY })
+
+        val goldInprog = iv.scanPins(Shots.frame("intel_map_gold_inprog.jpg"))
+        assertTrue(goldInprog.any { it.rarity == PinRarity.GOLD && it.state == PinState.IN_PROGRESS })
+        assertEquals(1, goldInprog.count { it.rarity == PinRarity.PURPLE && it.state == PinState.CLAIMABLE })
+
+        assertEquals(3, iv.countIdleFleetsOnWorldMap(Shots.frame("intel_world.jpg")))
+        assertEquals(3, iv.countIdleFleetsOnWorldMap(Shots.frame("intel_world_box_idle.jpg")))
+        assertTrue(!iv.hasWorldIntelCheckmark(Shots.frame("intel_world.jpg")))
+
+        assertEquals(2, iv.countIdleFleetsOnWorldMap(Shots.frame("intel_world_check.jpg")))
+        assertTrue(iv.hasWorldIntelCheckmark(Shots.frame("intel_world_check.jpg")))
+
+        // Fleet 1 "Đang trú phòng", Fleets 2 & 3 marching -> 0 idle
+        assertEquals(0, iv.countIdleFleetsOnWorldMap(Shots.frame("intel_world_garrison.jpg")))
     }
 }
