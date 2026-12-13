@@ -168,13 +168,13 @@ class IntelVisionTest {
     private val iv = IntelVision()
 
     @Test fun classifies_all_intel_screens() {
-        for (n in listOf("intel_map", "intel_map_all_blue", "intel_map_check", "intel_map_vip", "intel_map_selected", "intel_map_gold", "intel_map_inprog", "intel_map_gold_inprog")) {
+        for (n in listOf("intel_map", "intel_map_all_blue", "intel_map_check", "intel_map_vip", "intel_map_selected", "intel_map_gold", "intel_map_inprog", "intel_map_gold_inprog", "intel_map_lv10")) {
             assertEquals(n, IntelScreen.INTEL_MAP, iv.classifyScreen(Shots.frame("$n.jpg")))
         }
         assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world.jpg")))
         assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world_check.jpg")))
         assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world_garrison.jpg")))
-        for (n in listOf("intel_popup_sword", "intel_popup_heart", "intel_popup_flag", "intel_popup_box", "intel_popup_siren", "intel_popup_wrench")) {
+        for (n in listOf("intel_popup_sword", "intel_popup_heart", "intel_popup_flag", "intel_popup_box", "intel_popup_siren", "intel_popup_wrench", "intel_popup_skull")) {
             assertEquals(n, IntelScreen.TARGET_POPUP, iv.classifyScreen(Shots.frame("$n.jpg")))
         }
         assertEquals(IntelScreen.CITY_SCOUT, iv.classifyScreen(Shots.frame("intel_popup_horn.jpg")))
@@ -212,6 +212,10 @@ class IntelVisionTest {
         assertEquals(IntelScreen.INTEL_MAP, iv.classifyScreen(liveDbg))
         val livePins = iv.scanPins(liveDbg)
         assertTrue("Expected >= 7 ready pins on intel_debug_run1.jpg, got ${livePins}", livePins.count { it.state == PinState.READY } >= 7)
+
+        val lv10Pins = iv.scanPins(Shots.frame("intel_map_lv10.jpg"))
+        assertTrue("Expected >= 10 pins on intel_map_lv10.jpg, got $lv10Pins", lv10Pins.size >= 10)
+        assertTrue("Expected Red-Gold Skull classified as GOLD", lv10Pins.any { it.rarity == PinRarity.GOLD && it.state == PinState.READY && it.center.y > 1450f })
     }
 
     @Test fun detects_target_buttons_scout_and_fleet_picker_states() {

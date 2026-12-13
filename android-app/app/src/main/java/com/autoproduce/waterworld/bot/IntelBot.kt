@@ -38,6 +38,7 @@ class IntelBot(
     private var knownIdleFleets: Int = -1
     private var unknownStreak = 0
     private var emptyMapStreak = 0
+    private var afterRewardDismiss = false
     private var waitCycles = 0
 
     suspend fun run(status: (String) -> Unit, onStats: (Stats) -> Unit, waiting: (Boolean) -> Unit) {
@@ -46,7 +47,10 @@ class IntelBot(
             val f = prefetched ?: dev.frame()
             prefetched = null
             val screen = vision.classifyScreen(f)
-            if (screen != IntelScreen.UNKNOWN) unknownStreak = 0
+            if (screen != IntelScreen.UNKNOWN) {
+                unknownStreak = 0
+                if (screen != IntelScreen.REWARD) afterRewardDismiss = false
+            }
             if (screen != IntelScreen.INTEL_MAP) emptyMapStreak = 0
             Logbook.debug("[Intel] seq=${f.seq} screen=$screen idle=$knownIdleFleets")
 
@@ -55,12 +59,14 @@ class IntelBot(
                     waiting(false)
                     status("Đóng bảng nhận thưởng…")
                     dev.tap(vision.rewardDismissPoint(f))
+                    afterRewardDismiss = true
                     waitAwayFrom(f.seq, IntelScreen.REWARD, 1500L)
                     delay(80L)
                 }
 
                 IntelScreen.FLEET_PICKER -> {
                     val fp = vision.analyzeFleetPicker(f)
+                    Logbook.debug("[Intel] fleetPicker checked=${fp.checkedRow} anyIdle=${fp.anyIdleRow} idleCount=${fp.idleCount}")
                     if (fp.ready) {
                         waiting(false)
                         status("Xuất quân…")
@@ -74,7 +80,7 @@ class IntelBot(
                             waitCycles = 0
                             Logbook.log("[Tình báo] Xuất quân #${stats.dispatched} (còn $knownIdleFleets hạm đội rảnh)")
                             onStats(stats)
-                            delay(80L)
+                            delay(180L)
                         } else {
                             delay(150L)
                         }
@@ -84,17 +90,26 @@ class IntelBot(
                         dev.tap(vision.rowCheckboxPoint(fp.anyIdleRow))
                         delay(160L)
                     } else {
+                        delay(220L)
+                        val f2 = dev.frame(f.seq, 350L)
+                        if (vision.classifyScreen(f2) == IntelScreen.FLEET_PICKER) {
+                            val fp2 = vision.analyzeFleetPicker(f2)
+                            if (fp2.ready || fp2.anyIdleRow >= 0) {
+                                prefetched = f2
+                                continue
+                            }
+                        }
                         // All 3 fleets busy — NEVER tap >> recall/speedup; return to World Map watcher.
                         knownIdleFleets = 0
                         pendingPinKey = null
                         status("3/3 hạm đội bận — đóng bảng…")
                         dev.tap(fp.closeBtn)
-                        waitAwayFrom(f.seq, IntelScreen.FLEET_PICKER, 1800L)
+                        waitAwayFrom(f2.seq, IntelScreen.FLEET_PICKER, 1800L)
                         if (!settings().waitForFleet) {
                             Logbook.log("[Tình báo] Cả 3 hạm đội đang bận — dừng")
                             return
                         }
-                        prefetched = waitWorldWatcher(status, waiting, onStats)
+                        prefetched = waitWorldWatcher(status, waiting, onStats, fromBusyPicker = true)
                     }
                 }
 
@@ -166,6 +181,7 @@ class IntelBot(
                             val rf = waitUntilScreen(f.seq, 1800L) { it == IntelScreen.REWARD }
                             if (rf != null) {
                                 dev.tap(vision.rewardDismissPoint(rf))
+                                afterRewardDismiss = true
                                 waitAwayFrom(rf.seq, IntelScreen.REWARD, 1500L)
                                 delay(80L)
                             }
@@ -194,6 +210,7 @@ class IntelBot(
                         waitCycles = 0
                         val pin = readyPins.first()
                         val key = pinKey(pin.center)
+                        Logbook.debug("[Intel] tap pin=(${pin.center.x.toInt()},${pin.center.y.toInt()}) rarity=${pin.rarity}")
                         status("Đi tới ${rarityLabel(pin)}…")
                         dev.tap(pin.center)
                         delay(220L)
@@ -201,18 +218,27 @@ class IntelBot(
                         val midScr = vision.classifyScreen(mid)
                         if (midScr == IntelScreen.REWARD) {
                             dev.tap(vision.rewardDismissPoint(mid))
+                            afterRewardDismiss = true
                             waitAwayFrom(mid.seq, IntelScreen.REWARD, 1500L)
                             delay(80L)
                             continue
                         }
-                        if (midScr != IntelScreen.INTEL_MAP) {
+                        if (isMissionTargetScreen(midScr)) {
                             pendingPinKey = key
                             prefetched = mid
                             continue
                         }
-                        pendingPinKey = key
-                        dev.tap(pin.center)
-                        val next = waitUntilScreen(mid.seq, 2500L) { it != IntelScreen.INTEL_MAP }
+                        val next = if (midScr == IntelScreen.WORLD_MAP || midScr == IntelScreen.UNKNOWN) {
+                            // Pin was already showing "Đi Đến" so tap #1 triggered the World Map camera pan.
+                            Logbook.debug("[Intel] tap #1 triggered transition ($midScr), waiting for target popup")
+                            pendingPinKey = key
+                            waitUntilScreen(mid.seq, 3500L) { isMissionTargetScreen(it) }
+                        } else {
+                            pendingPinKey = key
+                            dev.tap(pin.center)
+                            waitUntilScreen(mid.seq, 3500L) { isMissionTargetScreen(it) }
+                        }
+                        Logbook.debug("[Intel] wait target result=${next != null}")
                         if (next != null) {
                             prefetched = next
                         } else {
@@ -246,8 +272,13 @@ class IntelBot(
                 }
 
                 IntelScreen.UNKNOWN -> {
-                    if (++unknownStreak >= 6) {
+                    if (++unknownStreak >= 12) {
                         throw StopBot("Không thấy màn hình Tình báo liên minh hoặc Bản đồ thế giới")
+                    }
+                    if (afterRewardDismiss && unknownStreak == 3) {
+                        Logbook.debug("[Intel] dismissing post-reward modal")
+                        dev.tap(vision.rewardDismissPoint(f))
+                        afterRewardDismiss = false
                     }
                     status("Đang dò màn hình game…")
                     delay(280L)
@@ -255,6 +286,9 @@ class IntelBot(
             }
         }
     }
+
+    private fun isMissionTargetScreen(s: IntelScreen): Boolean =
+        s == IntelScreen.TARGET_POPUP || s == IntelScreen.CITY_SCOUT || s == IntelScreen.FLEET_PICKER || s == IntelScreen.REWARD
 
     internal fun selectReadyPins(pins: List<IntelPin>, nowMs: Long, highRarityFirst: Boolean): List<IntelPin> {
         val list = pins.filter { pin ->
@@ -268,12 +302,18 @@ class IntelBot(
     }
 
     /** Polls the live 3-fleet status bar on World Map every ~450ms until at least 1 fleet becomes idle or Intel shows ✅. */
-    private suspend fun waitWorldWatcher(status: (String) -> Unit, waiting: (Boolean) -> Unit, onStats: (Stats) -> Unit): Frame? {
+    private suspend fun waitWorldWatcher(
+        status: (String) -> Unit,
+        waiting: (Boolean) -> Unit,
+        onStats: (Stats) -> Unit,
+        fromBusyPicker: Boolean = false,
+    ): Frame? {
         waiting(true)
         val timeoutMs = max(settings().fleetWaitSec, MAX_WORLD_WAIT_SEC) * 1000L
         val startMs = clock()
         var accounted = false
         var lastSeq = -1L
+        var busyBaselineIdle = -1
         while (coroutineContext.isActive && clock() - startMs < timeoutMs) {
             val cur = dev.frame(lastSeq, 450L)
             lastSeq = cur.seq
@@ -284,10 +324,27 @@ class IntelBot(
             }
             val idle = vision.countIdleFleetsOnWorldMap(cur)
             val hasCheck = vision.hasWorldIntelCheckmark(cur)
-            knownIdleFleets = idle
-            if (idle > 0 || (hasCheck && settings().claimRewards)) {
+            if (hasCheck && settings().claimRewards) {
+                knownIdleFleets = idle
                 waiting(false)
                 return cur
+            }
+            if (fromBusyPicker) {
+                if (busyBaselineIdle < 0) busyBaselineIdle = idle
+                val elapsed = clock() - startMs
+                val freed = (busyBaselineIdle == 0 && idle > 0) || idle > busyBaselineIdle
+                if (freed || (idle > 0 && elapsed >= 6_000L)) {
+                    knownIdleFleets = idle
+                    waiting(false)
+                    return cur
+                }
+                knownIdleFleets = 0
+            } else {
+                knownIdleFleets = idle
+                if (idle > 0) {
+                    waiting(false)
+                    return cur
+                }
             }
             if (!accounted) {
                 stats.waited++
