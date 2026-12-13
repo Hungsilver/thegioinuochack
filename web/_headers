@@ -6,4 +6,4 @@
 /downloads/*.apk
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=300, must-revalidate

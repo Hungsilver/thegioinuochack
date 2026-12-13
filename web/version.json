@@ -1,7 +1,7 @@
 {
     "versionCode":  12,
     "versionName":  "6.1.0",
-    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.1.0.apk",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.1.0.apk?v=12",
     "sha256":  "6d8f15f995acc74433b02035bb83804a2e0b250f3d81aa52734d479bb45b9337",
     "sizeBytes":  3558045,
     "changelog":  "- Thêm Auto Tình Báo Liên Minh: điều phối liên tục 3 hạm đội, ưu tiên nhiệm vụ hiếm (Vàng → Tím → Xanh), tự nhận thưởng ✅\n- Hỗ trợ đầy đủ 7 loại nhiệm vụ kể cả Trinh sát Trụ sở địch / Thành phố (bố cục 3 nút \u0026 4 nút)\n- Chống bấm nhầm VIP / Nhận Tất Cả xám / Chiêu Mộ / Tăng tốc / Kim cương\n- Tối ưu tốc độ phản hồi và xử lý mượt khi đóng bảng điều khiển bong bóng",
