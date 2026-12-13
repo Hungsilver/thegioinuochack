@@ -35,6 +35,12 @@ jobs:
             echo "android_changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          VN=$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' android-app/app/build.gradle.kts | head -n 1)
+          if [ -n "$VN" ] && [ -f "web/downloads/TheGioiNuocTool-v${VN}.apk" ]; then
+            echo "APK web/downloads/TheGioiNuocTool-v${VN}.apk already committed; skipping CI APK rebuild."
+            echo "android_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -q '^android-app/'; then
             echo "android_changed=true" >> "$GITHUB_OUTPUT"
           else
