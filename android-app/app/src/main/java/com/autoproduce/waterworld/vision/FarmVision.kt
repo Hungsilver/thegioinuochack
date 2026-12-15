@@ -11,11 +11,11 @@ import com.autoproduce.waterworld.core.green
 import com.autoproduce.waterworld.core.red
 import kotlin.math.abs
 
-enum class FarmScreen { BASE, FARM_SEEDS, FARM_SICKLE, FARM_OTHER, UNKNOWN }
+enum class FarmScreen { BASE, WORLD, FARM_SEEDS, FARM_SICKLE, FARM_OTHER, UNKNOWN }
 
 enum class PlotState { EMPTY, CROP, NONE }
 
-data class PlotStats(val soil: Float, val green: Float, val gold: Float, val red: Float, val water: Float, val visible: Float)
+data class PlotStats(val soil: Float, val green: Float, val gold: Float, val red: Float, val water: Float, val visible: Float, val gray: Float = 0f)
 
 data class Plot(
     val i: Int,
@@ -31,27 +31,46 @@ data class Plot(
     val likelyRipe: Boolean get() = state == PlotState.CROP && (stats.gold >= 0.18f || stats.red >= 0.12f)
 }
 
-data class FarmFit(val anchor: PointF2, val score: Float) {
-    val origin: PointF2 get() = anchor + FarmVision.ORIGIN_FROM_ANCHOR
-    fun plotCenter(i: Int, j: Int): PointF2 = origin + FarmVision.DL * i.toFloat() + FarmVision.DR * j.toFloat()
+data class FarmFit(val anchor: PointF2, val score: Float, val scale: Float = 1f) {
+    val origin: PointF2 get() = anchor + FarmVision.ORIGIN_FROM_ANCHOR * scale
+    fun plotCenter(i: Int, j: Int): PointF2 =
+        origin + FarmVision.DL * (i * scale) + FarmVision.DR * (j * scale)
 }
 
 /**
  * Farm ("Nông trại") screen understanding.
  *
  * The farm camera moves every time a plot is tapped, so plots are found by locating a static
- * landmark (the white silo next to the fields) with template matching, then laying the known
- * isometric plot lattice over it. Calibrated on Redmi K20 Pro screenshots (game v1.2.4).
+ * landmark (the white silo next to the fields) with multi-scale template matching, then laying
+ * the scaled isometric plot lattice over it. Calibrated on Redmi K20 Pro screenshots.
  */
 class FarmVision(anchorW: Int, anchorH: Int, anchorPx: IntArray) {
-    private val tplCoarse = Gray.from(anchorW, anchorH, anchorPx, 1f, 8f)
-    private val tplFine = Gray.from(anchorW, anchorH, anchorPx, 1f, 4f)
+    private data class ScaledTpl(val scale: Float, val coarse: Gray, val fine: Gray)
+    private val templates: List<ScaledTpl>
+
+    init {
+        val cleanW = (anchorW * 0.80f).toInt().coerceAtLeast(16)
+        val cleanPx = IntArray(cleanW * anchorH)
+        for (y in 0 until anchorH) {
+            System.arraycopy(anchorPx, y * anchorW, cleanPx, y * cleanW, cleanW)
+        }
+        templates = SCALES.map { sc ->
+            ScaledTpl(
+                scale = sc,
+                coarse = Gray.from(cleanW, anchorH, cleanPx, 1f / sc, 8f),
+                fine = Gray.from(cleanW, anchorH, cleanPx, 1f / sc, 4f),
+            )
+        }
+    }
 
     // ------------------------------------------------------------------ screens
 
     fun screen(f: Frame): FarmScreen {
         val nav = f.mean(20f, f.yb(2292), 1060f, f.yb(2330))
-        if (nav.near(BASE_NAV, 24)) return FarmScreen.BASE
+        if (nav.near(BASE_NAV, 24)) {
+            val worldTopLeft = f.frac(15f, 15f, 140f, 80f, 6f) { r, _, b -> b > 75 && b > r + 25 && r < 85 }
+            return if (worldTopLeft >= 0.35f) FarmScreen.WORLD else FarmScreen.BASE
+        }
         val farmNav = nav.b > nav.r + 35 && nav.r < 115 && nav.b < 175
         if (!farmNav) return FarmScreen.UNKNOWN
         if (seedSlotsLookLikeSacks(f) >= 4) return FarmScreen.FARM_SEEDS
@@ -86,65 +105,93 @@ class FarmVision(anchorW: Int, anchorH: Int, anchorPx: IntArray) {
     // ------------------------------------------------------------------ lattice
 
     fun locate(f: Frame): FarmFit? {
-        val m: Match = Ncc.locate(f, tplCoarse, tplFine, maxRefY = f.yb(1830))
-        if (m.score < MIN_SCORE) return null
-        return FarmFit(PointF2(m.x, m.y), m.score)
+        val maxY = f.yb(1830)
+        val imgC = Gray.of(f, 8f, maxY)
+        val candidates = templates.map { t -> t to Ncc.search(imgC, t.coarse) }
+            .filter { (_, m) -> m.score >= 0.35f }
+            .sortedByDescending { (_, m) -> m.score }
+            .take(2)
+        if (candidates.isEmpty()) return null
+
+        val imgF = Gray.of(f, 4f, maxY)
+        var bestMatch: Match? = null
+        var bestScale = 1f
+        for ((t, mC) in candidates) {
+            val r = 5
+            val cx = (mC.x / 4f).toInt()
+            val cy = (mC.y / 4f).toInt()
+            val mF = Ncc.search(imgF, t.fine, cx - r, cy - r, cx + r, cy + r)
+            if (bestMatch == null || mF.score > bestMatch.score) {
+                bestMatch = mF
+                bestScale = t.scale
+            }
+        }
+        val best = bestMatch ?: return null
+        if (best.score < MIN_SCORE) return null
+        return FarmFit(PointF2(best.x, best.y), best.score, bestScale)
     }
 
     fun plots(f: Frame, fit: FarmFit): List<Plot> {
         val out = ArrayList<Plot>()
         for (i in 0..4) for (j in 0..1) {
             val c = fit.plotCenter(i, j)
-            val st = stats(f, c)
+            val st = stats(f, c, fit.scale)
             val state = when {
                 st.visible < 0.45f -> PlotState.NONE
                 st.water > 0.42f -> PlotState.NONE
+                st.gray > 0.45f -> PlotState.NONE
                 st.soil >= 0.55f && st.green < 0.12f && st.gold < 0.10f -> PlotState.EMPTY
-                st.soil + st.green + st.gold + st.red >= 0.35f && (st.green >= 0.10f || st.gold >= 0.10f || st.red >= 0.06f || st.soil >= 0.25f) -> PlotState.CROP
-                else -> PlotState.NONE
+                else -> PlotState.CROP
             }
-            out.add(Plot(i, j, c, state, st, signature(f, c)))
+            out.add(Plot(i, j, c, state, st, signature(f, c, fit.scale)))
         }
         return out
     }
 
-    private inline fun forDiamond(f: Frame, c: PointF2, step: Float, body: (Float, Float) -> Unit) {
-        var dy = -HALF_H
-        while (dy <= HALF_H) {
-            var dx = -HALF_W
-            while (dx <= HALF_W) {
-                if (abs(dx) / HALF_W + abs(dy) / HALF_H <= 1f) body(c.x + dx, c.y + dy)
+    private inline fun forDiamond(c: PointF2, scale: Float, step: Float, body: (Float, Float) -> Unit) {
+        val hw = HALF_W * scale
+        val hh = HALF_H * scale
+        var dy = -hh
+        while (dy <= hh) {
+            var dx = -hw
+            while (dx <= hw) {
+                if (abs(dx) / hw + abs(dy) / hh <= 1f) body(c.x + dx, c.y + dy)
                 dx += step
             }
             dy += step
         }
     }
 
-    fun stats(f: Frame, c: PointF2): PlotStats {
-        var n = 0; var vis = 0; var soil = 0; var grn = 0; var gold = 0; var red = 0; var water = 0
+    fun stats(f: Frame, c: PointF2, scale: Float = 1f): PlotStats {
+        var n = 0; var vis = 0; var soil = 0; var grn = 0; var gold = 0; var red = 0; var water = 0; var gray = 0
         val maxY = f.yb(1840)
-        forDiamond(f, c, 5f) { x, y ->
+        val step = (5f * scale).coerceAtLeast(3f)
+        forDiamond(c, scale, step) { x, y ->
             n++
             if (x < 0 || x >= Frame.REF_W || y < 0 || y >= maxY || f.masked(x, y)) return@forDiamond
             vis++
             val p = f.rgb(x, y)
             val r = red(p); val g = green(p); val b = blue(p)
+            val isWater = b > r + 25 && b > g + 10
             if (r > g + 6 && g > b + 6 && r - b > 18 && r in 82..199) soil++ // incl. the darkened selected plot (~93,81,70)
             if (g > r + 15 && g > b + 5) grn++
             if (r > 200 && g > 150 && b < 90) gold++
             if (r > 170 && g < 120 && b < 100) red++
-            if (b > r + 25 && b > g + 10) water++
+            if (isWater) water++
+            else if (maxOf(r, g, b) - minOf(r, g, b) <= 24) gray++
         }
         val v = vis.coerceAtLeast(1).toFloat()
-        return PlotStats(soil / v, grn / v, gold / v, red / v, water / v, vis.toFloat() / n.coerceAtLeast(1))
+        return PlotStats(soil / v, grn / v, gold / v, red / v, water / v, vis.toFloat() / n.coerceAtLeast(1), gray / v)
     }
 
-    fun signature(f: Frame, c: PointF2): IntArray {
+    fun signature(f: Frame, c: PointF2, scale: Float = 1f): IntArray {
         val out = IntArray(SIG_W * SIG_H * 3)
+        val hw = HALF_W * scale
+        val hh = HALF_H * scale
         for (gy in 0 until SIG_H) for (gx in 0 until SIG_W) {
-            val x0 = c.x - HALF_W * 0.6f + gx * (HALF_W * 1.2f / SIG_W)
-            val y0 = c.y - HALF_H * 0.9f + gy * (HALF_H * 1.4f / SIG_H)
-            val m = f.mean(x0, y0, x0 + HALF_W * 1.2f / SIG_W, y0 + HALF_H * 1.4f / SIG_H, 4f)
+            val x0 = c.x - hw * 0.6f + gx * (hw * 1.2f / SIG_W)
+            val y0 = c.y - hh * 0.9f + gy * (hh * 1.4f / SIG_H)
+            val m = f.mean(x0, y0, x0 + hw * 1.2f / SIG_W, y0 + hh * 1.4f / SIG_H, 4f)
             val k = (gy * SIG_W + gx) * 3
             out[k] = m.r; out[k + 1] = m.g; out[k + 2] = m.b
         }
@@ -152,12 +199,12 @@ class FarmVision(anchorW: Int, anchorH: Int, anchorPx: IntArray) {
     }
 
     /** A reference-space point inside the plot that is safe to tap (away from game HUD). */
-    fun tapPoint(f: Frame, p: Plot): PointF2? {
+    fun tapPoint(f: Frame, p: Plot, scale: Float = 1f): PointF2? {
         val candidates = listOf(
             PointF2(0f, 10f), PointF2(40f, 10f), PointF2(-40f, 10f), PointF2(70f, 0f), PointF2(-70f, 0f),
             PointF2(0f, 40f), PointF2(0f, -30f),
         )
-        return candidates.map { p.center + it }.firstOrNull { inSafeZone(f, it) }
+        return candidates.map { p.center + it * scale }.firstOrNull { inSafeZone(f, it) }
     }
 
     fun inSafeZone(f: Frame, pt: PointF2): Boolean =
@@ -179,6 +226,11 @@ class FarmVision(anchorW: Int, anchorH: Int, anchorPx: IntArray) {
         /** Isometric lattice steps: one plot down-left and one plot down-right. */
         val DL = PointF2(-177.7f, 109.4f)
         val DR = PointF2(170.6f, 106.9f)
+
+        private val SCALES = floatArrayOf(0.60f, 0.65f, 0.72f, 0.80f, 0.90f, 1.00f)
+
+        fun homeAnchor(scale: Float): PointF2 =
+            if (scale <= 0.75f) PointF2(760f, 1100f) else PointF2(736f, 1300f)
 
         private val BASE_NAV = Rgb(143, 143, 194)
         private val SEED_XS = floatArrayOf(108f, 280f, 450f, 620f, 792f, 963f)

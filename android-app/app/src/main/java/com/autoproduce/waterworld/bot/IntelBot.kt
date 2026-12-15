@@ -166,46 +166,8 @@ class IntelBot(
                     val readyPins = selectReadyPins(pins, now, s.highRarityFirst)
                     Logbook.debug("[Intel] map pins total=${pins.size} claim=${claimables.size} ready=${readyPins.size} prog=$inProgCount")
 
-                    if (s.claimRewards && claimables.isNotEmpty()) {
+                    if (readyPins.isNotEmpty() && knownIdleFleets != 0) {
                         emptyMapStreak = 0
-                        waiting(false)
-                        waitCycles = 0
-                        if (vision.isClaimAllEnabled(f)) {
-                            status("Nhận tất cả (${claimables.size})…")
-                            dev.tap(vision.claimAllPoint(f))
-                            prefetched = waitUntilScreen(f.seq, 2000L) { it == IntelScreen.REWARD }
-                        } else {
-                            val target = claimables.first()
-                            status("Nhận thưởng nhiệm vụ…")
-                            dev.tap(target.center)
-                            val rf = waitUntilScreen(f.seq, 1800L) { it == IntelScreen.REWARD }
-                            if (rf != null) {
-                                dev.tap(vision.rewardDismissPoint(rf))
-                                afterRewardDismiss = true
-                                waitAwayFrom(rf.seq, IntelScreen.REWARD, 1500L)
-                                delay(80L)
-                            }
-                            cooldowns.remove(pinKey(target.center))
-                            stats.claimed++
-                            Logbook.log("[Tình báo] Đã nhận thưởng #${stats.claimed}")
-                            onStats(stats)
-                        }
-                        continue
-                    }
-
-                    if (readyPins.isNotEmpty()) {
-                        emptyMapStreak = 0
-                        if (knownIdleFleets == 0) {
-                            // Wait on World Map so we see the exact second any fleet becomes Nhàn Rỗi.
-                            status("3/3 hạm đội đang chạy — ra bản đồ chờ…")
-                            if (!vision.hasIntelBackButton(f)) {
-                                dev.tap(PointF2(540f, f.yb(1700)))
-                                delay(220L)
-                            }
-                            dev.tap(vision.intelBackButtonPoint(f))
-                            prefetched = waitUntilScreen(f.seq, 2200L) { it == IntelScreen.WORLD_MAP }
-                            continue
-                        }
                         waiting(false)
                         waitCycles = 0
                         val pin = readyPins.first()
@@ -250,6 +212,46 @@ class IntelBot(
                                 Logbook.log("[Tình báo] Bỏ qua ghim không mở được (${pin.center.x.toInt()},${pin.center.y.toInt()})")
                             }
                         }
+                        continue
+                    }
+
+                    if (s.claimRewards && claimables.isNotEmpty()) {
+                        emptyMapStreak = 0
+                        waiting(false)
+                        waitCycles = 0
+                        if (vision.isClaimAllEnabled(f)) {
+                            status("Nhận tất cả (${claimables.size})…")
+                            dev.tap(vision.claimAllPoint(f))
+                            prefetched = waitUntilScreen(f.seq, 2000L) { it == IntelScreen.REWARD }
+                        } else {
+                            val target = claimables.first()
+                            status("Nhận thưởng nhiệm vụ…")
+                            dev.tap(target.center)
+                            val rf = waitUntilScreen(f.seq, 1800L) { it == IntelScreen.REWARD }
+                            if (rf != null) {
+                                dev.tap(vision.rewardDismissPoint(rf))
+                                afterRewardDismiss = true
+                                waitAwayFrom(rf.seq, IntelScreen.REWARD, 1500L)
+                                delay(80L)
+                            }
+                            cooldowns.remove(pinKey(target.center))
+                            stats.claimed++
+                            Logbook.log("[Tình báo] Đã nhận thưởng #${stats.claimed}")
+                            onStats(stats)
+                        }
+                        continue
+                    }
+
+                    if (readyPins.isNotEmpty()) {
+                        // All 3 fleets are busy and no claimable rewards remain: watch World Map for any fleet becoming idle.
+                        emptyMapStreak = 0
+                        status("3/3 hạm đội đang chạy — ra bản đồ chờ…")
+                        if (!vision.hasIntelBackButton(f)) {
+                            dev.tap(PointF2(540f, f.yb(1700)))
+                            delay(220L)
+                        }
+                        dev.tap(vision.intelBackButtonPoint(f))
+                        prefetched = waitUntilScreen(f.seq, 2200L) { it == IntelScreen.WORLD_MAP }
                         continue
                     }
 

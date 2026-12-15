@@ -1,10 +1,14 @@
 package com.autoproduce.waterworld
 
 import com.autoproduce.waterworld.bot.Device
+import com.autoproduce.waterworld.bot.FarmBot
+import com.autoproduce.waterworld.bot.IntelBot
 import com.autoproduce.waterworld.bot.MergeBot
 import com.autoproduce.waterworld.core.Frame
 import com.autoproduce.waterworld.core.PointF2
 import com.autoproduce.waterworld.core.RectI
+import com.autoproduce.waterworld.data.FarmSettings
+import com.autoproduce.waterworld.data.IntelSettings
 import com.autoproduce.waterworld.data.MergeSettings
 import com.autoproduce.waterworld.vision.CellKind
 import com.autoproduce.waterworld.vision.FarmScreen
@@ -34,6 +38,11 @@ class VisionTest {
     @Test fun screens() {
         assertEquals(FarmScreen.BASE, fv.screen(Shots.frame("base_now.jpg")))
         assertEquals(FarmScreen.BASE, fv.screen(Shots.frame("f9.jpg")))
+        assertEquals(FarmScreen.BASE, fv.screen(Shots.frame("farm_zoom_out_ripe.jpg")))
+        assertEquals(FarmScreen.BASE, fv.screen(Shots.frame("farm_zoom_out_growing.jpg")))
+        assertEquals(FarmScreen.WORLD, fv.screen(Shots.frame("intel_world.jpg")))
+        assertEquals(FarmScreen.WORLD, fv.screen(Shots.frame("intel_world_check.jpg")))
+        assertEquals(FarmScreen.WORLD, fv.screen(Shots.frame("intel_world_garrison.jpg")))
         assertEquals(FarmScreen.FARM_SICKLE, fv.screen(Shots.frame("f1.jpg")))
         assertEquals(FarmScreen.FARM_SICKLE, fv.screen(Shots.frame("f8.jpg")))
         assertEquals(FarmScreen.FARM_SEEDS, fv.screen(Shots.frame("g1.jpg")))
@@ -174,7 +183,7 @@ class IntelVisionTest {
         assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world.jpg")))
         assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world_check.jpg")))
         assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(Shots.frame("intel_world_garrison.jpg")))
-        for (n in listOf("intel_popup_sword", "intel_popup_heart", "intel_popup_flag", "intel_popup_box", "intel_popup_siren", "intel_popup_wrench", "intel_popup_skull")) {
+        for (n in listOf("intel_popup_sword", "intel_popup_heart", "intel_popup_flag", "intel_popup_box", "intel_popup_siren", "intel_popup_wrench", "intel_popup_wrench_high", "intel_popup_skull")) {
             assertEquals(n, IntelScreen.TARGET_POPUP, iv.classifyScreen(Shots.frame("$n.jpg")))
         }
         assertEquals(IntelScreen.CITY_SCOUT, iv.classifyScreen(Shots.frame("intel_popup_horn.jpg")))
@@ -224,6 +233,11 @@ class IntelVisionTest {
         assertEquals(539f, flagBtn!!.x, 20f)
         assertEquals(1271f, flagBtn.y, 20f)
 
+        val wrenchHighBtn = iv.findTargetActionButton(Shots.frame("intel_popup_wrench_high.jpg"))
+        assertNotNull(wrenchHighBtn)
+        assertEquals(538f, wrenchHighBtn!!.x, 20f)
+        assertEquals(968f, wrenchHighBtn.y, 25f)
+
         val scout = iv.findCityScoutButton(Shots.frame("intel_popup_horn.jpg"))
         assertNotNull(scout)
         assertEquals(778f, scout!!.x, 25f)
@@ -272,5 +286,158 @@ class IntelVisionTest {
 
         // Fleet 1 "Đang trú phòng", Fleets 2 & 3 marching -> 0 idle
         assertEquals(0, iv.countIdleFleetsOnWorldMap(Shots.frame("intel_world_garrison.jpg")))
+    }
+
+    private fun shiftVertical(f: Frame, dyRef: Int): Frame {
+        val w = f.width; val h = f.height
+        val dyCap = (dyRef * f.s).toInt()
+        val out = IntArray(w * h)
+        for (y in 0 until h) {
+            val sy = (y - dyCap).coerceIn(0, h - 1)
+            System.arraycopy(f.px, sy * w, out, y * w, w)
+        }
+        return Frame(w, h, out, f.seq + 1L)
+    }
+
+    @Test fun target_and_city_popups_track_vertical_shifts() {
+        val wrench = Shots.frame("intel_popup_wrench.jpg")
+        val wrenchBase = iv.findTargetActionButton(wrench)!!
+        for (dy in listOf(-140, 220)) {
+            val shifted = shiftVertical(wrench, dy)
+            assertEquals("TARGET_POPUP dy=$dy", IntelScreen.TARGET_POPUP, iv.classifyScreen(shifted))
+            val btn = iv.findTargetActionButton(shifted)
+            assertNotNull("btn dy=$dy", btn)
+            assertEquals("y dy=$dy", wrenchBase.y + dy, btn!!.y, 12f)
+        }
+
+        val horn = Shots.frame("intel_popup_horn.jpg")
+        val hornBase = iv.findCityScoutButton(horn)!!
+        for (dy in listOf(-80, 260)) {
+            val shifted = shiftVertical(horn, dy)
+            assertEquals("CITY_SCOUT dy=$dy", IntelScreen.CITY_SCOUT, iv.classifyScreen(shifted))
+            val btn = iv.findCityScoutButton(shifted)
+            assertNotNull("scout dy=$dy", btn)
+            assertEquals("x dy=$dy", hornBase.x, btn!!.x, 25f)
+            assertEquals("y dy=$dy", hornBase.y + dy, btn.y, 12f)
+        }
+    }
+
+    @Test fun intel_bot_dispatches_idle_fleets_before_claiming_rewards() = kotlinx.coroutines.runBlocking {
+        val world = Shots.frame("intel_world.jpg")
+        val mapCheck = Shots.frame("intel_map_check.jpg")
+        val selected = Shots.frame("intel_map_selected.jpg")
+        val target = Shots.frame("intel_popup_sword.jpg")
+        val picker = Shots.frame("intel_fleet_ready.jpg")
+        val claimables = iv.scanPins(mapCheck).filter { it.state == PinState.CLAIMABLE }
+        val ready = iv.scanPins(mapCheck).filter { it.state == PinState.READY }
+        assertTrue(claimables.isNotEmpty() && ready.isNotEmpty())
+
+        var cur = world
+        var seq = 1L
+        val tappedOnMap = ArrayList<PointF2>()
+        val dev = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame =
+                Frame(cur.width, cur.height, cur.px, ++seq)
+
+            override suspend fun tap(p: PointF2, holdMs: Long): Boolean {
+                when (cur) {
+                    world -> cur = mapCheck
+                    mapCheck -> { tappedOnMap.add(p); cur = selected }
+                    selected -> { tappedOnMap.add(p); cur = target }
+                    target -> cur = picker
+                    picker -> cur = world
+                }
+                return true
+            }
+
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = false
+        }
+
+        val bot = IntelBot(dev, iv, { IntelSettings(claimRewards = true, highRarityFirst = true, maxMissions = 1) })
+        bot.run({}, {}, {})
+        assertEquals(1, bot.stats.dispatched)
+        assertEquals(0, bot.stats.claimed)
+        assertTrue("Expected first map tap near a READY pin, got $tappedOnMap",
+            tappedOnMap.any { tp -> ready.any { it.center.dist(tp) < 20f } })
+        assertTrue("Should NOT tap a CLAIMABLE pin before idle fleets are dispatched",
+            tappedOnMap.none { tp -> claimables.any { it.center.dist(tp) < 20f } })
+    }
+}
+
+class FarmZoomOutTest {
+    @Test fun locates_farm_and_all_8_plots_at_furthest_zoom_out() {
+        val fv = Shots.farmVision()
+        val sickleShot = Shots.frame("farm_zoom_out_sickle.jpg")
+        assertEquals(FarmScreen.FARM_SICKLE, fv.screen(sickleShot))
+        for (name in listOf("farm_zoom_out_ripe.jpg", "farm_zoom_out_growing.jpg", "farm_zoom_out_sickle.jpg")) {
+            val f = Shots.frame(name)
+            val fit = fv.locate(f)
+            assertNotNull("locate $name", fit)
+            assertTrue("scale $name ${fit!!.scale}", fit.scale <= 0.68f)
+            assertTrue("score $name ${fit.score}", fit.score > 0.80f)
+            val plots = fv.plots(f, fit)
+            assertEquals(10, plots.size)
+            assertEquals("crops on $name", 8, plots.count { it.state == PlotState.CROP })
+            assertEquals("none on $name", 2, plots.count { it.state == PlotState.NONE })
+        }
+        assertNull(fv.locate(Shots.frame("base_now.jpg")))
+        assertNull(fv.locate(Shots.frame("s5.jpg")))
+    }
+
+    @Test fun detects_any_crop_color_without_color_assumptions() {
+        val fv = Shots.farmVision()
+        val f = Shots.frame("farm_zoom_out_growing.jpg")
+        val fit = fv.locate(f)!!
+        val c0 = fit.plotCenter(0, 0)
+        val px = f.px.copyOf()
+        val cx = (c0.x / f.s).toInt()
+        val cy = (c0.y / f.s).toInt()
+        for (y in (cy - 40)..(cy + 40)) {
+            if (y !in 0 until f.height) continue
+            for (x in (cx - 65)..(cx + 65)) {
+                if (x !in 0 until f.width) continue
+                px[y * f.width + x] = 0xFF8833BB.toInt()
+            }
+        }
+        val fPurple = Frame(f.width, f.height, px, f.seq + 1L)
+        val p0 = fv.plots(fPurple, fit).first { it.key == "0,0" }
+        assertEquals(PlotState.CROP, p0.state)
+    }
+
+    @Test fun farm_bot_harvests_immediately_when_user_opened_sickle_then_plants() = kotlinx.coroutines.runBlocking {
+        val fv = Shots.farmVision()
+        val sickle = Shots.frame("farm_zoom_out_sickle.jpg")
+        val empty = Shots.frame("g1.jpg")
+        val planted = Shots.frame("h1.jpg")
+        var cur = sickle
+        var seq = 1L
+        var tapsBeforeFirstDrag = 0
+        var panDrags = 0
+        var seenFirstDrag = false
+        val dev = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame =
+                Frame(cur.width, cur.height, cur.px, ++seq)
+
+            override suspend fun tap(p: PointF2, holdMs: Long): Boolean {
+                if (!seenFirstDrag) tapsBeforeFirstDrag++
+                return true
+            }
+
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long): Boolean {
+                if (points.size == 2) {
+                    panDrags++
+                    return true
+                }
+                seenFirstDrag = true
+                cur = if (cur === sickle) empty else planted
+                return true
+            }
+        }
+        val bot = FarmBot(dev, fv, { FarmSettings(autoPlant = true, maxProbes = 3) })
+        val rep = bot.round {}
+        assertEquals(0, tapsBeforeFirstDrag)
+        assertEquals(0, panDrags)
+        assertTrue("Expected harvested > 0, got ${rep.harvested}", rep.harvested > 0)
+        assertTrue("Expected planted > 0, got ${rep.planted}", rep.planted > 0)
     }
 }

@@ -27,8 +27,8 @@ android {
         applicationId = "com.autoproduce.waterworld"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "6.1.1"
+        versionCode = 14
+        versionName = "6.1.2"
         buildConfigField("String", "DEFAULT_UPDATE_URL", "\"$defaultUpdateUrl\"")
     }
 

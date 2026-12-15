@@ -148,14 +148,52 @@ class IntelVision {
         return colored >= 0.30f
     }
 
+    /**
+     * Locates the centered lavender popup card's vertical bounds [top, bottom] in ref coords across the
+     * viewport so button scans work regardless of where on screen the mission target spawns.
+     */
+    private fun findLavenderCard(f: Frame): Pair<Float, Float>? {
+        val yMax = min(f.yb(2100), f.refH - 150f)
+        var bestLen = 0f
+        var bestTop = 0f
+        var bestBot = 0f
+        var curTop = -1f
+        var lastOk = -1f
+        var y = 150f
+        while (y <= yMax) {
+            val left = f.frac(170f, y, 188f, y + 3.5f, 4f) { r, g, b ->
+                r > 180 && g > 185 && b > 215 && b >= r
+            }
+            val right = f.frac(892f, y, 910f, y + 3.5f, 4f) { r, g, b ->
+                r > 180 && g > 185 && b > 215 && b >= r
+            }
+            if (0.5f * (left + right) >= 0.35f) {
+                if (curTop < 0f) curTop = y
+                lastOk = y
+            } else if (curTop >= 0f && y - lastOk > 16f) {
+                val len = lastOk - curTop
+                if (len > bestLen) { bestLen = len; bestTop = curTop; bestBot = lastOk }
+                curTop = -1f
+            }
+            y += 4f
+        }
+        if (curTop >= 0f) {
+            val len = lastOk - curTop
+            if (len > bestLen) { bestLen = len; bestTop = curTop; bestBot = lastOk }
+        }
+        return if (bestLen >= 260f) bestTop to bestBot else null
+    }
+
     /** Detects a centered target popup's single blue action button (Giải Cứu / Chiếm Đóng / Trục Vớt / Công Kích / Thu Thập). */
     fun findTargetActionButton(f: Frame): PointF2? {
-        if (lavenderCardFrac(f) < 0.25f) return null
+        val (cardTop, cardBottom) = findLavenderCard(f) ?: return null
+        val yStart = max(cardTop + 120f, cardBottom - 320f)
+        val yEnd = cardBottom - 10f
         val runs = ArrayList<Pair<Float, Float>>()
         var curStart = -1f
         var curEnd = -1f
-        var y = 1020f
-        while (y <= 1340f) {
+        var y = yStart
+        while (y <= yEnd) {
             val rowFrac = f.frac(395f, y, 680f, y + 3.5f, 6f) { r, g, b -> isSolidActionBlue(r, g, b) }
             if (rowFrac >= 0.42f) {
                 if (curStart < 0f) curStart = y
@@ -167,16 +205,35 @@ class IntelVision {
             y += 4f
         }
         if (curStart >= 0f && curEnd - curStart >= 12f) runs.add(curStart to curEnd)
+
+        var by0 = -1f
+        var by1 = -1f
         for ((a, b) in runs) {
-            if (b - a in 64f..135f) return PointF2(538f, (a + b) / 2f)
+            if (b - a in 64f..135f) { by0 = a; by1 = b; break }
         }
-        for (i in 0 until runs.size - 1) {
-            val y0 = runs[i].first
-            val y1 = runs[i + 1].second
-            val gap = runs[i + 1].first - runs[i].second
-            if (y1 - y0 in 75f..135f && gap in 16f..75f) return PointF2(538f, (y0 + y1) / 2f)
+        if (by0 < 0f) {
+            for (i in 0 until runs.size - 1) {
+                val y0 = runs[i].first
+                val y1 = runs[i + 1].second
+                val gap = runs[i + 1].first - runs[i].second
+                if (y1 - y0 in 75f..135f && gap in 16f..75f) { by0 = y0; by1 = y1; break }
+            }
         }
-        return null
+        if (by0 < 0f) return null
+
+        var minBx = Float.MAX_VALUE
+        var maxBx = -1f
+        var bx = 260f
+        while (bx <= 820f) {
+            val colFrac = f.frac(bx, by0, bx + 3.5f, by1, 4f) { r, g, b -> isSolidActionBlue(r, g, b) }
+            if (colFrac >= 0.25f) {
+                if (bx < minBx) minBx = bx
+                if (bx > maxBx) maxBx = bx
+            }
+            bx += 4f
+        }
+        val btnCx = if (minBx < maxBx) (minBx + maxBx) / 2f else 538f
+        return PointF2(btnCx, (by0 + by1) / 2f)
     }
 
     /**
@@ -185,9 +242,14 @@ class IntelVision {
      * NEVER "Chiêu Mộ" / "Tuyên Chiến" / "Đồn Trú".
      */
     fun findCityScoutButton(f: Frame): PointF2? {
-        if (lavenderCardFrac(f) < 0.25f) return null
+        val (_, cardBottom) = findLavenderCard(f) ?: return null
         // If a single wide blue action button is present, it is a regular TARGET_POPUP, not a city menu.
         if (findTargetActionButton(f) != null) return null
+        val bandTop = cardBottom + 75f
+        val bandBot = cardBottom + 195f
+        if (bandBot > f.yb(2220)) return null
+        val circleCy = cardBottom + 132f
+
         val circles = ArrayList<Float>()
         var runStart = -1f
         var runEnd = -1f
@@ -195,10 +257,10 @@ class IntelVision {
         var cols = 0
         var x = 200f
         while (x <= 860f) {
-            val darkFrac = f.frac(x, 1065f, x + 3.5f, 1175f, 4f) { r, g, b ->
+            val darkFrac = f.frac(x, bandTop, x + 3.5f, bandBot, 4f) { r, g, b ->
                 b > 70 && r < 55 && g < 60 && b - r > 35
             }
-            val handOrDarkFrac = f.frac(x, 1065f, x + 3.5f, 1175f, 4f) { r, g, b ->
+            val handOrDarkFrac = f.frac(x, bandTop, x + 3.5f, bandBot, 4f) { r, g, b ->
                 (b > 70 && r < 55 && g < 60 && b - r > 35) || (r > 180 && g > 140 && b > 100)
             }
             if (handOrDarkFrac >= 0.25f) {
@@ -221,7 +283,7 @@ class IntelVision {
         for (i in 0 until circles.size - 1) {
             if (circles[i + 1] - circles[i] !in 125f..185f) return null
         }
-        return PointF2(circles.last(), 1115f)
+        return PointF2(circles.last(), circleCy)
     }
 
     // ------------------------------------------------------------------ intel map pins

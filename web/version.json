@@ -1,9 +1,9 @@
 {
-    "versionCode":  13,
-    "versionName":  "6.1.1",
-    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.1.1.apk",
-    "sha256":  "6c6104190fba63ff4e64426c01de07a262f2548f876e13c2f78c62990d9531cf",
-    "sizeBytes":  3559557,
-    "changelog":  "- Sửa triệt để vòng lặp chuyển cảnh INTEL_MAP ↔ WORLD_MAP ở tốc độ 30fps khi camera trượt tới mục tiêu\n- Sửa lỗi đóng/mở liên tục bảng Chọn Hạm Đội khi cả 3 hạm đội đang bận (xác nhận 2 frame + chống lặp)\n- Tự đóng thông báo lên cấp / thưởng phụ sau khi nhận thưởng Tình báo, tăng độ ổn định khi chuyển màn hình\n- Bổ sung nhận diện \u0026 kiểm thử nhiệm vụ Tình báo Lv.10 (Đầu lâu Đỏ-Vàng)",
+    "versionCode":  14,
+    "versionName":  "6.1.2",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.1.2.apk",
+    "sha256":  "e5896476aa133f160ae75a591bc675b9ca1be8e1f7d3a01ff7a5a840b304564d",
+    "sizeBytes":  3563257,
+    "changelog":  "- Tình báo liên minh: ưu tiên xuất quân kín 3/3 hạm đội trước rồi tranh thủ nhận thưởng khi hạm đội đang hành quân\n- Định vị động popup Tình báo theo viền thẻ tím nhạt (tự bắt nút Thu Thập / Trinh Sát dù mục tiêu dịch lên/xuống trên màn hình)\n- Nông trại: nhận diện đa tỉ lệ (kể cả zoom xa nhất), không phụ thuộc màu cây và thu hoạch ngay khi đã mở sẵn khay liềm",
     "forceUpdate":  false
 }

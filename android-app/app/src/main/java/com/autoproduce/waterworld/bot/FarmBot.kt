@@ -48,32 +48,41 @@ class FarmBot(
         var planted = 0
 
         // ---------------------------------------------------------------- 1. harvest
-        val crops = plots.filter { it.state == PlotState.CROP }
-        if (crops.isNotEmpty()) {
-            val now = clock()
-            val candidates = crops.filter { shouldProbe(it, now) }
-                .sortedWith(compareByDescending<Plot> { it.likelyRipe }.thenBy { mem[it.key]?.lastProbe ?: 0L })
-            var probes = 0
-            for (cand in candidates) {
-                if (probes >= settings().maxProbes) break
-                val cur = dev.frame()
-                val curFit = vision.locate(cur) ?: break
-                val p = vision.plots(cur, curFit).firstOrNull { it.key == cand.key && it.state == PlotState.CROP } ?: continue
-                val tp = vision.tapPoint(cur, p) ?: continue
-                if (!tapGuarded(cur, curFit, tp)) continue
-                probes++
-                status("Kiểm tra ô ${label(p.key)}…")
-                waitScreen(cur.seq, 1800L) { it == FarmScreen.FARM_SICKLE || it == FarmScreen.FARM_SEEDS || it == FarmScreen.FARM_OTHER }
-                delay(450L) // camera glide
-                val g = dev.frame()
-                if (vision.screen(g) == FarmScreen.FARM_SICKLE) {
-                    tooltipKey = null
-                    status("Đang thu hoạch…")
-                    harvested += harvest(g)
-                    break
+        val initScr = vision.screen(f)
+        if (initScr == FarmScreen.FARM_SICKLE) {
+            tooltipKey = null
+            status("Đang thu hoạch…")
+            harvested += harvest(f)
+        } else if (initScr == FarmScreen.FARM_SEEDS) {
+            tooltipKey = null
+        } else {
+            val crops = plots.filter { it.state == PlotState.CROP }
+            if (crops.isNotEmpty()) {
+                val now = clock()
+                val candidates = crops.filter { shouldProbe(it, now) }
+                    .sortedBy { mem[it.key]?.lastProbe ?: 0L }
+                var probes = 0
+                for (cand in candidates) {
+                    if (probes >= settings().maxProbes) break
+                    val cur = dev.frame()
+                    val curFit = vision.locate(cur) ?: break
+                    val p = vision.plots(cur, curFit).firstOrNull { it.key == cand.key && it.state == PlotState.CROP } ?: continue
+                    val tp = vision.tapPoint(cur, p, curFit.scale) ?: continue
+                    if (!tapGuarded(cur, curFit, tp)) continue
+                    probes++
+                    status("Kiểm tra ô ${label(p.key)}…")
+                    waitScreen(cur.seq, 1800L) { it == FarmScreen.FARM_SICKLE || it == FarmScreen.FARM_SEEDS || it == FarmScreen.FARM_OTHER }
+                    delay(450L) // camera glide
+                    val g = dev.frame()
+                    if (vision.screen(g) == FarmScreen.FARM_SICKLE) {
+                        tooltipKey = null
+                        status("Đang thu hoạch…")
+                        harvested += harvest(g)
+                        break
+                    }
+                    mem.getOrPut(p.key) { Mem() }.apply { lastProbe = clock(); probeSig = p.signature }
+                    tooltipKey = p.key
                 }
-                mem.getOrPut(p.key) { Mem() }.apply { lastProbe = clock(); probeSig = p.signature }
-                tooltipKey = p.key
             }
         }
 
@@ -102,10 +111,9 @@ class FarmBot(
         if (m.lastProbe == 0L) return true
         val since = now - m.lastProbe
         if (since < 45_000L) return false
-        if (p.likelyRipe) return true
         val sig = m.probeSig
         if (sig != null && FarmVision.signatureDistance(p.signature, sig) > 14f) return true
-        return since > 15 * 60_000L
+        return since > 3 * 60_000L
     }
 
     // -------------------------------------------------------------------- harvest
@@ -113,18 +121,20 @@ class FarmBot(
     private suspend fun harvest(g: Frame): Int {
         val fit = vision.locate(g) ?: return 0
         val before = vision.plots(g, fit)
-        val crops = before.filter { it.state == PlotState.CROP }.sortedWith(compareBy({ it.center.y }, { it.center.x }))
-        if (crops.isEmpty()) return 0
+        val targets = before.filter { it.state != PlotState.NONE }
+            .sortedWith(compareBy({ (it.center.y / 80f).toInt() }, { it.center.x }))
+        if (targets.isEmpty()) return 0
         val sickle = vision.sicklePoint(g)
         val path = ArrayList<PointF2>()
         path.add(sickle)
         path.add(sickle + PointF2(0f, -140f))
-        crops.forEach { path.add(it.center + PointF2(0f, 8f)) }
+        targets.forEach { path.add(it.center + PointF2(0f, 8f)) }
         dev.drag(path, moveDuration(path), holdStartMs = 180L, holdEndMs = 120L)
         delay(1200L)
         val a = dev.frame()
         val afterFit = vision.locate(a) ?: fit
         val after = vision.plots(a, afterFit).associateBy { it.key }
+        val crops = before.filter { it.state == PlotState.CROP }
         val done = crops.filter { after[it.key]?.state == PlotState.EMPTY }
         done.forEach { mem.remove(it.key) }
         Logbook.log("[Nông trại] Thu hoạch ${done.size}/${crops.size} ô")
@@ -140,20 +150,22 @@ class FarmBot(
             var fit = vision.locate(f) ?: return total
             val empties = vision.plots(f, fit).filter { it.state == PlotState.EMPTY }
             if (empties.isEmpty()) return total
-            // Open the seed drawer from an EMPTY plot (also dismisses any growth-timer bubble).
-            val opener = empties.firstNotNullOfOrNull { p -> vision.tapPoint(f, p)?.takeIf { !inDanger(fit, it) }?.let { p to it } }
-                ?: return total
-            status("Mở khay hạt giống…")
-            dev.tap(opener.second)
-            waitScreen(f.seq, 1800L) { it == FarmScreen.FARM_SEEDS }
-            delay(450L)
-            f = dev.frame()
             if (vision.screen(f) != FarmScreen.FARM_SEEDS) {
-                Logbook.log("[Nông trại] Không mở được khay hạt giống")
-                return total
+                // Open the seed drawer from an EMPTY plot (also dismisses any growth-timer bubble).
+                val opener = empties.firstNotNullOfOrNull { p -> vision.tapPoint(f, p, fit.scale)?.takeIf { !inDanger(fit, it) }?.let { p to it } }
+                    ?: return total
+                status("Mở khay hạt giống…")
+                dev.tap(opener.second)
+                waitScreen(f.seq, 1800L) { it == FarmScreen.FARM_SEEDS }
+                delay(450L)
+                f = dev.frame()
+                if (vision.screen(f) != FarmScreen.FARM_SEEDS) {
+                    Logbook.log("[Nông trại] Không mở được khay hạt giống")
+                    return total
+                }
+                fit = vision.locate(f) ?: return total
             }
             tooltipKey = null
-            fit = vision.locate(f) ?: return total
             val targets = vision.plots(f, fit).filter { it.state == PlotState.EMPTY }
             val owned = vision.availableSeeds(f).toSet()
             val s = settings()
@@ -170,7 +182,7 @@ class FarmBot(
                 return total
             }
             val (seed, group) = groups.entries.maxByOrNull { it.value.size }!!.toPair()
-            val ordered = group.sortedWith(compareBy({ it.center.y }, { it.center.x }))
+            val ordered = group.sortedWith(compareBy({ (it.center.y / 80f).toInt() }, { it.center.x }))
             val slot = vision.seedSlot(f, seed)
             val path = ArrayList<PointF2>()
             path.add(slot)
@@ -205,6 +217,7 @@ class FarmBot(
         repeat(12) {
             when (vision.screen(f)) {
                 FarmScreen.BASE, FarmScreen.FARM_SEEDS, FarmScreen.FARM_SICKLE, FarmScreen.FARM_OTHER -> return f
+                FarmScreen.WORLD -> throw StopBot("Đang ở Bản đồ Thế giới — hãy mở Nông trại rồi chạy lại")
                 FarmScreen.UNKNOWN -> {}
             }
             delay(500L)
@@ -217,7 +230,10 @@ class FarmBot(
 
     private suspend fun ensureFarm(): Pair<Frame, FarmFit> {
         var f = settle()
-        vision.locate(f)?.let { return center(f, it) }
+        vision.locate(f)?.let {
+            val scr = vision.screen(f)
+            return if (scr == FarmScreen.FARM_SICKLE || scr == FarmScreen.FARM_SEEDS) f to it else center(f, it)
+        }
         if (vision.screen(f) != FarmScreen.BASE) {
             // A drawer is open but the landmark is hidden: close the view and look again.
             dev.tap(PointF2(540f, 520f))
@@ -255,7 +271,7 @@ class FarmBot(
 
     /** Bring the farm to the calibrated spot so every plot is on screen and clear of the HUD. */
     private suspend fun center(f: Frame, fit: FarmFit): Pair<Frame, FarmFit> {
-        val off = HOME_ANCHOR - fit.anchor
+        val off = FarmVision.homeAnchor(fit.scale) - fit.anchor
         if (abs(off.x) < 160f && abs(off.y) < 220f) return f to fit
         status("Căn giữa Nông trại…")
         pan(off)
@@ -328,8 +344,6 @@ class FarmBot(
     companion object {
         private const val PAN = 620f
         private const val MAX_SEARCH_PANS = 12
-        /** Silo template position in the calibration shot (plots fully visible above the drawer). */
-        private val HOME_ANCHOR = PointF2(736f, 1300f)
 
         fun label(key: String): String {
             val idx = Seeds.PLOTS.indexOf(key)

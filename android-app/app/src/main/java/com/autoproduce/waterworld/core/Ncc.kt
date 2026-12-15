@@ -55,33 +55,33 @@ object Ncc {
      */
     fun search(img: Gray, tpl: Gray, gx0: Int = 0, gy0: Int = 0, gx1: Int = img.w - tpl.w, gy1: Int = img.h - tpl.h): Match {
         val tw = tpl.w; val th = tpl.h; val tn = tw * th
-        var tMean = 0f
+        var tMean = 0.0
         for (v in tpl.v) tMean += v
         tMean /= tn
-        val t = FloatArray(tn) { tpl.v[it] - tMean }
-        var tNorm = 0f
+        val t = DoubleArray(tn) { tpl.v[it] - tMean }
+        var tNorm = 0.0
         for (v in t) tNorm += v * v
         tNorm = sqrt(tNorm)
-        if (tNorm < 1e-3f) return Match(0f, 0f, -1f)
+        if (tNorm < 1e-3) return Match(0f, 0f, -1f)
 
         val xa = gx0.coerceIn(0, max(0, img.w - tw)); val xb = gx1.coerceIn(0, max(0, img.w - tw))
         val ya = gy0.coerceIn(0, max(0, img.h - th)); val yb = gy1.coerceIn(0, max(0, img.h - th))
         var best = -2f; var bx = xa; var by = ya
         for (y in ya..yb) {
             for (x in xa..xb) {
-                var s = 0f; var ss = 0f; var cross = 0f
+                var s = 0.0; var ss = 0.0; var cross = 0.0
                 var k = 0
                 for (ty in 0 until th) {
                     val row = (y + ty) * img.w + x
                     for (tx in 0 until tw) {
-                        val v = img.v[row + tx]
+                        val v = img.v[row + tx].toDouble()
                         s += v; ss += v * v; cross += v * t[k]
                         k++
                     }
                 }
                 val varSum = ss - s * s / tn
-                if (varSum <= 1e-3f) continue
-                val score = cross / (sqrt(varSum) * tNorm)
+                if (varSum <= 4.0 * tn) continue
+                val score = (cross / (sqrt(varSum) * tNorm)).toFloat()
                 if (score > best) { best = score; bx = x; by = y }
             }
         }
