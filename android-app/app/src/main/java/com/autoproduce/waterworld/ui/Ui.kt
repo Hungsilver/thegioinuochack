@@ -33,6 +33,7 @@ object Pal {
     val FARM = Color.parseColor("#7BD66A")
     val MERGE = Color.parseColor("#B78CFF")
     val INTEL = Color.parseColor("#38BDF8")
+    val SIEGE = Color.parseColor("#FF7A59")
 
     fun phase(p: Phase): Int = when (p) {
         Phase.WORKING -> GREEN

@@ -297,8 +297,10 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
         val farmCard: LinearLayout; val farmStats: TextView; val farmBtn: TextView
         val mergeCard: LinearLayout; val mergeStats: TextView; val mergeBtn: TextView
         val intelCard: LinearLayout; val intelStats: TextView; val intelBtn: TextView
+        val siegeCard: LinearLayout; val siegeStats: TextView; val siegeBtn: TextView
         val chipPlant: TextView; val chipSeed: TextView; val chipSpeed: TextView; val chipEnergy: TextView
         val chipIntelRarity: TextView; val chipIntelClaim: TextView
+        val chipSiegeMode: TextView; val chipSiegeChest: TextView
         val card: LinearLayout
 
         init {
@@ -334,6 +336,19 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
                 }, lp(0, WRAP, 1f))
                 addView(intelBtn, lp(WRAP, WRAP))
             }
+            siegeStats = c.text("", 12f, Pal.SUB).apply { maxLines = 1 }
+            siegeBtn = c.pill("Bắt đầu", Pal.SIEGE, sizeSp = 13.5f) { toggle(Mode.SIEGE) }.apply {
+                setPadding(c.dpi(14), c.dpi(10), c.dpi(14), c.dpi(10))
+            }
+            siegeCard = c.hbox(10) {
+                setPadding(c.dpi(12), c.dpi(10), c.dpi(12), c.dpi(10))
+                addView(c.text("⚔️", 22f))
+                addView(c.vbox(gapDp = 2) {
+                    addView(c.text("Tranh đoạt thành trì", 14.5f, Pal.TEXT, bold = true))
+                    addView(siegeStats)
+                }, lp(0, WRAP, 1f))
+                addView(siegeBtn, lp(WRAP, WRAP))
+            }
 
             chipPlant = c.chip("") {
                 SettingsStore.update(c) { s -> s.copy(farm = s.farm.copy(autoPlant = !s.farm.autoPlant)) }; refreshChips()
@@ -351,11 +366,17 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
             chipIntelClaim = c.chip("") {
                 SettingsStore.update(c) { s -> s.copy(intel = s.intel.copy(claimRewards = !s.intel.claimRewards)) }; refreshChips()
             }
+            chipSiegeMode = c.chip("") {
+                SettingsStore.update(c) { s -> s.copy(siege = s.siege.copy(targetMode = s.siege.targetMode.next())) }; refreshChips()
+            }
+            chipSiegeChest = c.chip("") {
+                SettingsStore.update(c) { s -> s.copy(siege = s.siege.copy(claimChests = !s.siege.claimChests)) }; refreshChips()
+            }
             val footer = c.hbox(10) {
                 addView(c.chip("⚙  Mở ứng dụng") { collapseNow(false); ctl.openApp() }, lp(0, WRAP, 1f))
                 addView(c.chip("✕  Tắt bong bóng") { collapseNow(false); ctl.quit() }, lp(0, WRAP, 1f))
             }
-            card = c.vbox(padDp = 16, gapDp = 12) {
+            card = c.vbox(padDp = 16, gapDp = 10) {
                 background = c.round(Pal.BG, 26f, Pal.LINE, 1f)
                 elevation = c.dp(16f)
                 isClickable = true // swallow taps so they don't reach the scrim
@@ -365,10 +386,12 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
                     addView(mergeCard, lp(0, WRAP, 1f))
                 })
                 addView(intelCard, lp(MATCH, WRAP))
+                addView(siegeCard, lp(MATCH, WRAP))
                 addView(c.text("Cài nhanh", 12f, Pal.DIM, bold = true))
                 addView(c.hbox(8) { addView(chipPlant, lp(0, WRAP, 1f)); addView(chipSeed, lp(0, WRAP, 1f)) })
                 addView(c.hbox(8) { addView(chipSpeed, lp(0, WRAP, 1f)); addView(chipEnergy, lp(0, WRAP, 1f)) })
                 addView(c.hbox(8) { addView(chipIntelRarity, lp(0, WRAP, 1f)); addView(chipIntelClaim, lp(0, WRAP, 1f)) })
+                addView(c.hbox(8) { addView(chipSiegeMode, lp(0, WRAP, 1f)); addView(chipSiegeChest, lp(0, WRAP, 1f)) })
                 addView(footer)
             }
             refreshChips()
@@ -409,6 +432,8 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
             chipEnergy.text = if (s.merge.waitForEnergy) "⏳ Chờ thể lực: Bật" else "⏳ Chờ thể lực: Tắt"
             chipIntelRarity.text = if (s.intel.highRarityFirst) "⭐ Ưu tiên hiếm: Bật" else "⭐ Ưu tiên hiếm: Tắt"
             chipIntelClaim.text = if (s.intel.claimRewards) "🎁 Tự nhận: Bật" else "🎁 Tự nhận: Tắt"
+            chipSiegeMode.text = "⚔️ ${s.siege.targetMode.label}"
+            chipSiegeChest.text = if (s.siege.claimChests) "🧰 Rương thành trì: Bật" else "🧰 Rương thành trì: Tắt"
         }
 
         fun update(t: Telemetry) {
@@ -417,9 +442,11 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
             farmStats.text = "Thu ${t.harvested} • Gieo ${t.planted}\n${t.farmSummary}"
             mergeStats.text = "Gộp ${t.merges} • Đơn ${t.orders}\n${t.mergeSummary}"
             intelStats.text = "Xuất ${t.intelDispatched} • Nhận ${t.intelClaimed}"
+            siegeStats.text = "Xuất ${t.siegeDispatched} • Rương ${t.siegeChests}"
             style(farmCard, farmBtn, t.mode == Mode.FARM, Pal.FARM)
             style(mergeCard, mergeBtn, t.mode == Mode.MERGE, Pal.MERGE)
             style(intelCard, intelBtn, t.mode == Mode.INTEL, Pal.INTEL)
+            style(siegeCard, siegeBtn, t.mode == Mode.SIEGE, Pal.SIEGE)
         }
 
         private fun style(card: LinearLayout, btn: TextView, running: Boolean, accent: Int) {
@@ -506,6 +533,7 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
                     phase == Phase.ERROR -> "!"
                     mode == Mode.FARM -> "🌾"
                     mode == Mode.INTEL -> "🛰️"
+                    mode == Mode.SIEGE -> "⚔️"
                     else -> "🧩"
                 }
                 badgeText.color = Color.WHITE

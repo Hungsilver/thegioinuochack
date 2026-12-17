@@ -74,10 +74,29 @@ data class IntelSettings(
     val maxMissions: Int = 60,
 )
 
+enum class SiegeTargetMode(val label: String) {
+    GREEN_FLAG_FIRST("Ưu tiên cờ xanh"),
+    ATTACK_FIRST("Ưu tiên Tấn công"),
+    DEFEND_FIRST("Ưu tiên Phòng thủ"),
+    ATTACK_ONLY("Chỉ Tấn công"),
+    DEFEND_ONLY("Chỉ Phòng thủ"),
+    ;
+
+    fun next(): SiegeTargetMode = values()[(ordinal + 1) % values().size]
+}
+
+data class SiegeSettings(
+    val targetMode: SiegeTargetMode = SiegeTargetMode.GREEN_FLAG_FIRST,
+    val claimChests: Boolean = true,
+    val waitForFleet: Boolean = true,
+    val maxDispatches: Int = 100,
+)
+
 data class AppSettings(
     val farm: FarmSettings = FarmSettings(),
     val merge: MergeSettings = MergeSettings(),
     val intel: IntelSettings = IntelSettings(),
+    val siege: SiegeSettings = SiegeSettings(),
     val updateUrl: String = BuildConfig.DEFAULT_UPDATE_URL,
     val autoCheckUpdates: Boolean = true,
 )
@@ -133,6 +152,12 @@ object SettingsStore {
             put("fleetWaitSec", s.intel.fleetWaitSec)
             put("maxMissions", s.intel.maxMissions)
         })
+        put("siege", JSONObject().apply {
+            put("targetMode", s.siege.targetMode.name)
+            put("claimChests", s.siege.claimChests)
+            put("waitForFleet", s.siege.waitForFleet)
+            put("maxDispatches", s.siege.maxDispatches)
+        })
         put("updateUrl", s.updateUrl)
         put("autoCheckUpdates", s.autoCheckUpdates)
     }
@@ -144,6 +169,7 @@ object SettingsStore {
         val f = o.optJSONObject("farm")
         val m = o.optJSONObject("merge")
         val n = o.optJSONObject("intel")
+        val sg = o.optJSONObject("siege")
         val farm = if (f == null) d.farm else {
             val pr = ints(f.optJSONArray("priority")).filter { it in 0 until Seeds.ALL.size }.distinct()
             val fullPr = pr + Seeds.ALL.map { it.slot }.filter { it !in pr }
@@ -173,10 +199,17 @@ object SettingsStore {
             fleetWaitSec = n.optInt("fleetWaitSec", d.intel.fleetWaitSec).coerceIn(5, 60),
             maxMissions = n.optInt("maxMissions", d.intel.maxMissions).coerceIn(10, 200),
         )
+        val siege = if (sg == null) d.siege else SiegeSettings(
+            targetMode = SiegeTargetMode.values().firstOrNull { it.name == sg.optString("targetMode") } ?: d.siege.targetMode,
+            claimChests = sg.optBoolean("claimChests", d.siege.claimChests),
+            waitForFleet = sg.optBoolean("waitForFleet", d.siege.waitForFleet),
+            maxDispatches = sg.optInt("maxDispatches", d.siege.maxDispatches).coerceIn(10, 500),
+        )
         return AppSettings(
             farm = farm,
             merge = merge,
             intel = intel,
+            siege = siege,
             updateUrl = o.optString("updateUrl", d.updateUrl).ifBlank { d.updateUrl },
             autoCheckUpdates = o.optBoolean("autoCheckUpdates", d.autoCheckUpdates),
         )

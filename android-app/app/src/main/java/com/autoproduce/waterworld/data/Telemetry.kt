@@ -6,7 +6,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
-enum class Mode { NONE, FARM, MERGE, INTEL }
+enum class Mode { NONE, FARM, MERGE, INTEL, SIEGE }
 
 enum class Phase { IDLE, WORKING, WAITING, ERROR }
 
@@ -33,6 +33,10 @@ data class Telemetry(
     val intelDispatched: Int = 0,
     val intelClaimed: Int = 0,
     val intelSummary: String = "Chưa chạy",
+    // siege (Tranh Đoạt Thành Trì)
+    val siegeDispatched: Int = 0,
+    val siegeChests: Int = 0,
+    val siegeSummary: String = "Chưa chạy",
     val startedAt: Long = 0L,
 )
 

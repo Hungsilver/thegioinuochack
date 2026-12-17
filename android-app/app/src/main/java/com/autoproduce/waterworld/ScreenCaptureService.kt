@@ -28,6 +28,7 @@ import com.autoproduce.waterworld.bot.Device
 import com.autoproduce.waterworld.bot.FarmBot
 import com.autoproduce.waterworld.bot.IntelBot
 import com.autoproduce.waterworld.bot.MergeBot
+import com.autoproduce.waterworld.bot.SiegeBot
 import com.autoproduce.waterworld.bot.StopBot
 import com.autoproduce.waterworld.core.Frame
 import com.autoproduce.waterworld.core.PointF2
@@ -42,6 +43,7 @@ import com.autoproduce.waterworld.ui.BubbleOverlay
 import com.autoproduce.waterworld.vision.FarmVision
 import com.autoproduce.waterworld.vision.IntelVision
 import com.autoproduce.waterworld.vision.MergeVision
+import com.autoproduce.waterworld.vision.SiegeVision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -307,6 +309,7 @@ class ScreenCaptureService : Service() {
                     Mode.FARM -> runFarm()
                     Mode.MERGE -> runMerge()
                     Mode.INTEL -> runIntel()
+                    Mode.SIEGE -> runSiege()
                     Mode.NONE -> {}
                 }
                 Live.update { it.copy(mode = Mode.NONE, phase = Phase.IDLE) }
@@ -391,6 +394,26 @@ class ScreenCaptureService : Service() {
         )
         Logbook.log("[Tình báo] Xong: ${Live.get().intelSummary}")
         Live.update { it.copy(status = "Tình báo xong • ${it.intelSummary}") }
+    }
+
+    private suspend fun runSiege() {
+        val bot = SiegeBot(PhoneDevice(), SiegeVision(), { SettingsStore.get(this).siege })
+        val base = Live.get()
+        bot.run(
+            status = { s -> Live.update { it.copy(status = s) } },
+            onStats = { st ->
+                Live.update {
+                    it.copy(
+                        siegeDispatched = base.siegeDispatched + st.dispatched,
+                        siegeChests = base.siegeChests + st.chests,
+                        siegeSummary = "+${st.dispatched} xuất quân • +${st.chests} rương",
+                    )
+                }
+            },
+            waiting = { w -> Live.update { it.copy(phase = if (w) Phase.WAITING else Phase.WORKING) } },
+        )
+        Logbook.log("[Thành trì] Xong: ${Live.get().siegeSummary}")
+        Live.update { it.copy(status = "Thành trì xong • ${it.siegeSummary}") }
     }
 
     private fun stopBot(reason: String) {

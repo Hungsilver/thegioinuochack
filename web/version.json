@@ -1,9 +1,9 @@
 {
-    "versionCode":  14,
-    "versionName":  "6.1.2",
-    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.1.2.apk",
-    "sha256":  "e5896476aa133f160ae75a591bc675b9ca1be8e1f7d3a01ff7a5a840b304564d",
-    "sizeBytes":  3563257,
-    "changelog":  "- Tình báo liên minh: ưu tiên xuất quân kín 3/3 hạm đội trước rồi tranh thủ nhận thưởng khi hạm đội đang hành quân\n- Định vị động popup Tình báo theo viền thẻ tím nhạt (tự bắt nút Thu Thập / Trinh Sát dù mục tiêu dịch lên/xuống trên màn hình)\n- Nông trại: nhận diện đa tỉ lệ (kể cả zoom xa nhất), không phụ thuộc màu cây và thu hoạch ngay khi đã mở sẵn khay liềm",
+    "versionCode":  15,
+    "versionName":  "6.2.0",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.2.0.apk",
+    "sha256":  "2a91c2cfe1cc399a702196089a0abfd2ec9e15ffef219eeba0029466e463c7e4",
+    "sizeBytes":  3580129,
+    "changelog":  "- Thêm chế độ mới: Auto Tranh Đoạt Thành Trì (xuất quân liên tục theo lệnh bên trái, mặc định ưu tiên lệnh có cờ xanh lá)\n- Tự động nhận rương hoạt động Tranh Đoạt Thành Trì (kể cả tự vuốt ngang nhận rương mốc #5+)\n- Bảo vệ an toàn cứng: chỉ bấm Tấn Công / Đi Đến (không bấm Chiêu Mộ), không bấm \u003e\u003e tăng tốc và tự đóng bảng Tăng Tốc Kim Cương bằng X",
     "forceUpdate":  false
 }

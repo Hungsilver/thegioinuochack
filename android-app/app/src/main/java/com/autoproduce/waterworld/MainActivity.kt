@@ -38,6 +38,7 @@ import com.autoproduce.waterworld.data.Mode
 import com.autoproduce.waterworld.data.Phase
 import com.autoproduce.waterworld.data.Seeds
 import com.autoproduce.waterworld.data.SettingsStore
+import com.autoproduce.waterworld.data.SiegeTargetMode
 import com.autoproduce.waterworld.data.Telemetry
 import com.autoproduce.waterworld.ui.MATCH
 import com.autoproduce.waterworld.ui.Pal
@@ -128,7 +129,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Pal.BG2)
             setPadding(dpi(6), dpi(6), dpi(6), dpi(8))
         }
-        listOf("🏠" to "Trang chủ", "🌾" to "Nông trại", "🧩" to "Hợp nhất", "🛰️" to "Tình báo", "📜" to "Nhật ký").forEachIndexed { i, (ic, name) ->
+        listOf("🏠" to "Trang chủ", "🌾" to "Nông trại", "🧩" to "Hợp nhất", "🛰️" to "Tình báo", "⚔️" to "Thành trì", "📜" to "Nhật ký").forEachIndexed { i, (ic, name) ->
             tabBar.addView(vbox {
                 gravity = Gravity.CENTER
                 setPadding(0, dpi(6), 0, dpi(6))
@@ -188,6 +189,7 @@ class MainActivity : AppCompatActivity() {
             t.mode == Mode.FARM -> "Nông trại • ${t.status}"
             t.mode == Mode.MERGE -> "Hợp nhất • ${t.status}"
             t.mode == Mode.INTEL -> "Tình báo • ${t.status}"
+            t.mode == Mode.SIEGE -> "Thành trì • ${t.status}"
             else -> t.error?.takeIf { t.phase == Phase.ERROR } ?: "Sẵn sàng — chạm bong bóng trong game"
         }
         heroDot.background = round(if (t.serviceOn) Pal.phase(if (t.phase == Phase.IDLE) Phase.WORKING else t.phase) else Pal.DIM, 999f)
@@ -202,7 +204,7 @@ class MainActivity : AppCompatActivity() {
             (v.getChildAt(1) as TextView).setTextColor(if (k == i) Pal.CYAN else Pal.SUB)
         }
         content.removeAllViews()
-        content.addView(when (i) { 0 -> homeTab(); 1 -> farmTab(); 2 -> mergeTab(); 3 -> intelTab(); else -> logTab() })
+        content.addView(when (i) { 0 -> homeTab(); 1 -> farmTab(); 2 -> mergeTab(); 3 -> intelTab(); 4 -> siegeTab(); else -> logTab() })
         renderLive?.invoke(Live.get())
         renderLog?.invoke(Logbook.snapshot())
     }
@@ -237,15 +239,20 @@ class MainActivity : AppCompatActivity() {
         val farmStats = text("", 13f, Pal.SUB)
         val mergeStats = text("", 13f, Pal.SUB)
         val intelStats = text("", 13f, Pal.SUB)
+        val siegeStats = text("", 13f, Pal.SUB)
         addView(hbox(12) {
             addView(statCard("🌾", "Nông trại", Pal.FARM, farmStats) { showTab(1) }, lp(0, MATCH, 1f))
             addView(statCard("🧩", "Hợp nhất", Pal.MERGE, mergeStats) { showTab(2) }, lp(0, MATCH, 1f))
         })
-        addView(statCard("🛰️", "Tình báo liên minh", Pal.INTEL, intelStats) { showTab(3) }, lp(MATCH, WRAP))
+        addView(hbox(12) {
+            addView(statCard("🛰️", "Tình báo", Pal.INTEL, intelStats) { showTab(3) }, lp(0, MATCH, 1f))
+            addView(statCard("⚔️", "Thành trì", Pal.SIEGE, siegeStats) { showTab(4) }, lp(0, MATCH, 1f))
+        })
         renderLive = { t ->
             farmStats.text = "Thu hoạch ${t.harvested}\nĐã gieo ${t.planted}\n${t.farmRounds} vòng"
             mergeStats.text = "Gộp ${t.merges}\nGiao đơn ${t.orders}\nSinh đồ ${t.spawns}"
-            intelStats.text = "Xuất quân ${t.intelDispatched} • Nhận thưởng ${t.intelClaimed}"
+            intelStats.text = "Xuất quân ${t.intelDispatched}\nNhận thưởng ${t.intelClaimed}"
+            siegeStats.text = "Xuất quân ${t.siegeDispatched}\nNhận rương ${t.siegeChests}"
         }
 
         addView(card("Cách dùng") {
@@ -522,6 +529,37 @@ class MainActivity : AppCompatActivity() {
         val stats = text("", 13.5f, Pal.TEXT)
         addView(card("Thống kê phiên này") { addView(stats) })
         renderLive = { t -> stats.text = "Xuất quân ${t.intelDispatched} • Nhận thưởng ${t.intelClaimed}\n${t.intelSummary}" }
+    }
+
+    // ------------------------------------------------------------------ siege
+
+    private fun siegeTab(): View = page {
+        val sg = settings().siege
+        addView(card("Tranh đoạt thành trì", "Tự động theo lệnh Tấn công / Phòng thủ bên trái Bản đồ thế giới, xuất quân liên tục bằng các hạm đội sẵn sàng và tự mở rương hoạt động khi có thưởng.") {
+            val modeChip = chip("Chế độ mục tiêu: ${sg.targetMode.label}") { v ->
+                val next = settings().siege.targetMode.next()
+                save { it.copy(siege = it.siege.copy(targetMode = next)) }
+                (v as TextView).text = "Chế độ mục tiêu: ${next.label}"
+            }
+            addView(modeChip, lp(MATCH, WRAP))
+            addView(switchRow("Tự nhận rương hoạt động", "Tự mở bảng Tranh Đoạt Thành Trì để nhận rương vàng đã sáng", sg.claimChests) { v ->
+                save { it.copy(siege = it.siege.copy(claimChests = v)) }
+            })
+            addView(switchRow("Chờ hạm đội bận / sửa", "Khi cả 3 hạm đội đang hành quân hoặc sửa tàu, chờ trên bản đồ rồi xuất tiếp", sg.waitForFleet) { v ->
+                save { it.copy(siege = it.siege.copy(waitForFleet = v)) }
+            })
+            addView(stepper("Giới hạn lượt xuất quân", sg.maxDispatches, 10, 500, 10, { "$it" }) { v ->
+                save { it.copy(siege = it.siege.copy(maxDispatches = v)) }
+            })
+        })
+        addView(card("Bảo vệ an toàn") {
+            addView(text("• Tuyệt đối KHÔNG bấm >> tăng tốc hay Tăng Tốc Bằng Kim Cương (tự đóng bằng ✕ nếu hiện).", 13f, Pal.GOLD))
+            addView(text("• Chỉ bấm Tấn Công / Đi Đến (nút tròn ngoài cùng bên phải), KHÔNG bấm Chiêu Mộ.", 13f, Pal.GOLD))
+            addView(text("• Bỏ qua các hạm đội đang hành quân / Không Đủ Độ Bền cho đến khi sẵn sàng.", 13f, Pal.GOLD))
+        })
+        val stats = text("", 13.5f, Pal.TEXT)
+        addView(card("Thống kê phiên này") { addView(stats) })
+        renderLive = { t -> stats.text = "Xuất quân ${t.siegeDispatched} • Rương ${t.siegeChests}\n${t.siegeSummary}" }
     }
 
     // ------------------------------------------------------------------ log
