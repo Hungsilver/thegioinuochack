@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">TGN Auto</string>
     <string name="accessibility_service_label">TGN Auto</string>
-    <string name="accessibility_service_desc">Cho phép TGN Auto chạm và kéo thay bạn trong game Thế Giới Nước Sinh Tồn: thu hoạch, gieo hạt ở Nông trại và gộp đồ ở Hợp nhất. Bot không bao giờ chạm Kim cương, Tăng tốc hay Mua thể lực.</string>
+    <string name="accessibility_service_desc">Cho phép TGN Auto chạm và kéo thay bạn trong game Thế Giới Nước Sinh Tồn: Nông trại, Hợp nhất, Tình báo liên minh và Tranh đoạt thành trì. Bot không bao giờ chạm Kim cương, Tăng tốc, Chiêu Mộ hay Mua thể lực.</string>
 </resources>

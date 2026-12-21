@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Path
 import android.graphics.PointF
 import android.provider.Settings
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import com.autoproduce.waterworld.data.Logbook
 import kotlinx.coroutines.CompletableDeferred
@@ -35,12 +36,15 @@ class AutoTouchService : AccessibilityService() {
         super.onDestroy()
     }
 
+    @Volatile private var lastFailLogAt = 0L
+
     suspend fun tap(x: Float, y: Float, holdMs: Long): Boolean {
-        val path = Path().apply { moveTo(x, y) }
+        val path = Path().apply { moveTo(x, y); lineTo(x + 0.5f, y) }
+        val dur = holdMs.coerceIn(45L, 2000L)
         val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, holdMs.coerceIn(15L, 2000L)))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, dur))
             .build()
-        return dispatch(g, holdMs + 1500L)
+        return dispatch(g, dur + 1500L)
     }
 
     /**
@@ -74,14 +78,31 @@ class AutoTouchService : AccessibilityService() {
         return true
     }
 
+    private fun logTouchFail(reason: String) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastFailLogAt >= 2000L) {
+            lastFailLogAt = now
+            Logbook.log("[Trợ năng] Không gửi được thao tác chạm ($reason)")
+        }
+    }
+
     private suspend fun dispatch(g: GestureDescription, timeoutMs: Long): Boolean {
         val done = CompletableDeferred<Boolean>()
         val ok = dispatchGesture(g, object : GestureResultCallback() {
             override fun onCompleted(d: GestureDescription?) { done.complete(true) }
             override fun onCancelled(d: GestureDescription?) { done.complete(false) }
         }, null)
-        if (!ok) return false
-        return withTimeoutOrNull(timeoutMs) { done.await() } ?: false
+        if (!ok) {
+            logTouchFail("bị từ chối")
+            return false
+        }
+        val res = withTimeoutOrNull(timeoutMs) { done.await() }
+        if (res == null) {
+            logTouchFail("hết thời gian chờ")
+            return false
+        }
+        if (!res) logTouchFail("bị hủy")
+        return res
     }
 
     companion object {

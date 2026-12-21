@@ -37,6 +37,10 @@ class Frame(
     fun yb(yOn2340: Float): Float = refH - (REF_H - yOn2340)
     fun yb(yOn2340: Int): Float = yb(yOn2340.toFloat())
 
+    /** Centre-anchored y: a popup element at [yOn2340] on a 2340-tall reference screen (popups stay centred). */
+    fun yc(yOn2340: Float): Float = yOn2340 + (refH - REF_H) / 2f
+    fun yc(yOn2340: Int): Float = yc(yOn2340.toFloat())
+
     /** Mean colour of a reference-space box (sampled on a grid of [step] ref px). */
     fun mean(x0: Float, y0: Float, x1: Float, y1: Float, step: Float = 4f): Rgb {
         var r = 0L; var g = 0L; var b = 0L; var n = 0

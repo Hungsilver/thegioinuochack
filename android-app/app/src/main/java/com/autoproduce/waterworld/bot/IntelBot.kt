@@ -34,9 +34,16 @@ class IntelBot(
     val stats = Stats()
     private val cooldowns = HashMap<Long, Long>() // quantized pin key -> timestamp
     private val failCounts = HashMap<Long, Int>()
+    private val totalFailCounts = HashMap<Long, Int>()
     private var pendingPinKey: Long? = null
     private var knownIdleFleets: Int = -1
+    private var lastScreen: IntelScreen? = null
+    private var rewardStreak = 0
+    private var targetStuckStreak = 0
     private var unknownStreak = 0
+    private var unknownSince = 0L
+    private var unknownLogged = false
+    private var startedLogged = false
     private var emptyMapStreak = 0
     private var afterRewardDismiss = false
     private var waitCycles = 0
@@ -47,18 +54,38 @@ class IntelBot(
             val f = prefetched ?: dev.frame()
             prefetched = null
             val screen = vision.classifyScreen(f)
+            if (!startedLogged) {
+                startedLogged = true
+                Logbook.log("[Tình báo] Bắt đầu (màn hình: $screen)")
+            }
             if (screen != IntelScreen.UNKNOWN) {
                 unknownStreak = 0
+                unknownSince = 0L
+                unknownLogged = false
                 if (screen != IntelScreen.REWARD) afterRewardDismiss = false
             }
+            if (screen != IntelScreen.REWARD) rewardStreak = 0
+            if (screen != IntelScreen.TARGET_POPUP && screen != IntelScreen.CITY_SCOUT) targetStuckStreak = 0
             if (screen != IntelScreen.INTEL_MAP) emptyMapStreak = 0
+            val prevScreen = lastScreen
+            lastScreen = screen
             Logbook.debug("[Intel] seq=${f.seq} screen=$screen idle=$knownIdleFleets")
 
             when (screen) {
                 IntelScreen.REWARD -> {
                     waiting(false)
+                    rewardStreak++
+                    if (rewardStreak >= 5) {
+                        Logbook.log("[Tình báo] Không đóng được bảng thưởng sau $rewardStreak lần chạm")
+                        throw StopBot("Không đóng được bảng nhận thưởng — vui lòng đóng tay rồi chạy lại")
+                    }
+                    val dismissPt = when (rewardStreak) {
+                        3 -> PointF2(540f, f.yb(1950))
+                        4 -> PointF2(540f, f.yb(1600))
+                        else -> vision.rewardDismissPoint(f)
+                    }
                     status("Đóng bảng nhận thưởng…")
-                    dev.tap(vision.rewardDismissPoint(f))
+                    dev.tap(dismissPt)
                     afterRewardDismiss = true
                     waitAwayFrom(f.seq, IntelScreen.REWARD, 1500L)
                     delay(80L)
@@ -84,10 +111,16 @@ class IntelBot(
                         } else {
                             delay(150L)
                         }
+                    } else if (fp.anyIdleRow >= 0 && prevScreen != IntelScreen.FLEET_PICKER) {
+                        // Let the slide-in animation settle before touching a checkbox (game often auto-checks row 0).
+                        delay(180L)
+                        val f2 = dev.frame(f.seq, 300L)
+                        prefetched = f2
+                        continue
                     } else if (fp.anyIdleRow >= 0) {
                         waiting(false)
                         status("Chọn hạm đội nhàn rỗi…")
-                        dev.tap(vision.rowCheckboxPoint(fp.anyIdleRow))
+                        dev.tap(vision.rowCheckboxPoint(f, fp.anyIdleRow))
                         delay(160L)
                     } else {
                         delay(220L)
@@ -115,6 +148,13 @@ class IntelBot(
 
                 IntelScreen.TARGET_POPUP -> {
                     waiting(false)
+                    if (++targetStuckStreak >= 5) {
+                        Logbook.log("[Tình báo] Bảng mục tiêu không phản hồi — đóng để thử lại")
+                        dev.tap(PointF2(540f, f.yb(2050)))
+                        targetStuckStreak = 0
+                        delay(250L)
+                        continue
+                    }
                     val btn = vision.findTargetActionButton(f)
                     if (btn != null) {
                         status("Mở chọn hạm đội…")
@@ -127,6 +167,13 @@ class IntelBot(
 
                 IntelScreen.CITY_SCOUT -> {
                     waiting(false)
+                    if (++targetStuckStreak >= 5) {
+                        Logbook.log("[Tình báo] Bảng mục tiêu không phản hồi — đóng để thử lại")
+                        dev.tap(PointF2(540f, f.yb(2050)))
+                        targetStuckStreak = 0
+                        delay(250L)
+                        continue
+                    }
                     val scoutBtn = vision.findCityScoutButton(f)
                     if (scoutBtn != null) {
                         status("Điều tra trụ sở (Trinh sát)…")
@@ -209,7 +256,9 @@ class IntelBot(
                             failCounts[key] = n
                             if (n >= 2) {
                                 cooldowns[key] = clock()
-                                Logbook.log("[Tình báo] Bỏ qua ghim không mở được (${pin.center.x.toInt()},${pin.center.y.toInt()})")
+                                totalFailCounts[key] = (totalFailCounts[key] ?: 0) + 1
+                                failCounts[key] = 0
+                                Logbook.log("[Tình báo] Tạm bỏ qua ghim không mở được (${pin.center.x.toInt()},${pin.center.y.toInt()})")
                             }
                         }
                         continue
@@ -263,7 +312,7 @@ class IntelBot(
                     } else if (++emptyMapStreak < EMPTY_MAP_CONFIRM_FRAMES) {
                         // Guard against Intel map zoom-in / transition frames before pins render.
                         Logbook.debug("[Intel] empty map confirm $emptyMapStreak/$EMPTY_MAP_CONFIRM_FRAMES")
-                        delay(250L)
+                        delay(350L)
                         prefetched = dev.frame(f.seq, 400L)
                     } else {
                         waiting(false)
@@ -274,16 +323,30 @@ class IntelBot(
                 }
 
                 IntelScreen.UNKNOWN -> {
-                    if (++unknownStreak >= 12) {
-                        throw StopBot("Không thấy màn hình Tình báo liên minh hoặc Bản đồ thế giới")
+                    unknownStreak++
+                    val now = clock()
+                    if (unknownSince == 0L) unknownSince = now
+                    val waited = now - unknownSince
+                    if (waited >= UNKNOWN_GIVE_UP_MS) {
+                        throw StopBot("Không thấy màn hình Tình báo liên minh hoặc Bản đồ thế giới sau ${UNKNOWN_GIVE_UP_MS / 1000}s")
                     }
                     if (afterRewardDismiss && unknownStreak == 3) {
                         Logbook.debug("[Intel] dismissing post-reward modal")
                         dev.tap(vision.rewardDismissPoint(f))
                         afterRewardDismiss = false
                     }
-                    status("Đang dò màn hình game…")
-                    delay(280L)
+                    if (unknownStreak > 6) {
+                        waiting(true)
+                        if (!unknownLogged) {
+                            unknownLogged = true
+                            Logbook.log("[Tình báo] Màn hình chưa nhận diện được — đang chờ…")
+                        }
+                        status("Màn hình đang bị che / đang tải — chờ (${waited / 1000}s)…")
+                        delay(800L)
+                    } else {
+                        status("Đang dò màn hình game…")
+                        delay(280L)
+                    }
                 }
             }
         }
@@ -296,9 +359,12 @@ class IntelBot(
         val list = pins.filter { pin ->
             if (pin.state != PinState.READY) return@filter false
             val key = pinKey(pin.center)
-            if ((failCounts[key] ?: 0) >= 2) return@filter false
+            if ((totalFailCounts[key] ?: 0) >= 5) return@filter false
             val cd = cooldowns[key]
-            cd == null || nowMs - cd >= DISPATCH_COOLDOWN_MS
+            val cooling = cd != null && nowMs - cd < DISPATCH_COOLDOWN_MS
+            if (cooling) return@filter false
+            if (cd != null) failCounts.remove(key)
+            true
         }
         return if (highRarityFirst) list.sortedBy { it.rarity.rank } else list
     }
@@ -402,6 +468,7 @@ class IntelBot(
         private const val MARCH_POLL_MS = 700L
         private const val MAX_INTEL_POLLS = 180
         private const val MAX_WORLD_WAIT_SEC = 120
-        private const val EMPTY_MAP_CONFIRM_FRAMES = 4
+        private const val EMPTY_MAP_CONFIRM_FRAMES = 6
+        private const val UNKNOWN_GIVE_UP_MS = 35_000L
     }
 }

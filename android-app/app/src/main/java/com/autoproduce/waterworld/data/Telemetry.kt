@@ -6,7 +6,37 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
-enum class Mode { NONE, FARM, MERGE, INTEL, SIEGE }
+/** Each bot mode with everything the UI shows about it, so screens never repeat these strings. */
+enum class Mode(val icon: String, val title: String, val tagline: String, val prep: String) {
+    NONE("", "", "", ""),
+    FARM("🌾", "Nông trại", "Thu hoạch và gieo hạt", "Mở Nông trại trong game (chạm 1 ô đất) rồi bấm ▶."),
+    MERGE("🧩", "Hợp nhất", "Gộp đồ và giao đơn", "Mở màn Hợp nhất trong game rồi bấm ▶."),
+    INTEL("🛰️", "Tình báo", "Xuất quân và nhận thưởng", "Mở Tình báo liên minh (hoặc Bản đồ thế giới) rồi bấm ▶."),
+    SIEGE("⚔️", "Thành trì", "Tranh đoạt thành trì", "Mở Bản đồ thế giới trong mùa Tranh Đoạt Thành Trì rồi bấm ▶."),
+    ;
+
+    /**
+     * Reference screen heights (1080-wide space) this mode has real-screenshot tests for. Popups move
+     * with the aspect ratio, so an untested height could make the bot tap the wrong button.
+     */
+    val testedRefH: Set<Int> get() = when (this) {
+        NONE -> emptySet()
+        else -> setOf(2340)
+    }
+
+    /** Null when [refH] is tested for this mode, else the reason to refuse to start. */
+    fun unsupportedReason(refH: Int): String? = when (this) {
+        INTEL, SIEGE -> if (refH in 1900..2480) null
+            else "$title chưa hỗ trợ màn hình tỉ lệ này (1080×$refH) — cần kiểm thử trước khi chạy"
+        else -> if (testedRefH.any { kotlin.math.abs(it - refH) <= REF_H_TOLERANCE }) null
+            else "$title chưa hỗ trợ màn hình tỉ lệ này (1080×$refH) — cần kiểm thử trước khi chạy"
+    }
+
+    companion object {
+        val BOTS = listOf(FARM, MERGE, INTEL, SIEGE)
+        private const val REF_H_TOLERANCE = 12
+    }
+}
 
 enum class Phase { IDLE, WORKING, WAITING, ERROR }
 
@@ -38,7 +68,29 @@ data class Telemetry(
     val siegeChests: Int = 0,
     val siegeSummary: String = "Chưa chạy",
     val startedAt: Long = 0L,
-)
+) {
+    /** Counters of [m] since the bubble was turned on, as (label, value). */
+    fun counters(m: Mode): List<Pair<String, Int>> = when (m) {
+        Mode.FARM -> listOf("Thu hoạch" to harvested, "Đã gieo" to planted, "Vòng" to farmRounds)
+        Mode.MERGE -> listOf("Gộp" to merges, "Giao đơn" to orders, "Sinh đồ" to spawns)
+        Mode.INTEL -> listOf("Xuất quân" to intelDispatched, "Nhận thưởng" to intelClaimed)
+        Mode.SIEGE -> listOf("Xuất quân" to siegeDispatched, "Rương" to siegeChests)
+        Mode.NONE -> emptyList()
+    }
+
+    /** One-line counters, or null when [m] has not done anything yet. */
+    fun statLine(m: Mode): String? = counters(m).takeIf { c -> c.any { it.second > 0 } }
+        ?.joinToString(" • ") { (k, v) -> "$k $v" }
+
+    /** Result of the last run of [m]. */
+    fun summary(m: Mode): String = when (m) {
+        Mode.FARM -> farmSummary
+        Mode.MERGE -> mergeSummary
+        Mode.INTEL -> intelSummary
+        Mode.SIEGE -> siegeSummary
+        Mode.NONE -> ""
+    }
+}
 
 object Live {
     @Volatile private var state = Telemetry()

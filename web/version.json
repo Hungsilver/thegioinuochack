@@ -1,9 +1,9 @@
 {
-    "versionCode":  15,
-    "versionName":  "6.2.0",
-    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.2.0.apk",
-    "sha256":  "2a91c2cfe1cc399a702196089a0abfd2ec9e15ffef219eeba0029466e463c7e4",
-    "sizeBytes":  3580129,
-    "changelog":  "- Thêm chế độ mới: Auto Tranh Đoạt Thành Trì (xuất quân liên tục theo lệnh bên trái, mặc định ưu tiên lệnh có cờ xanh lá)\n- Tự động nhận rương hoạt động Tranh Đoạt Thành Trì (kể cả tự vuốt ngang nhận rương mốc #5+)\n- Bảo vệ an toàn cứng: chỉ bấm Tấn Công / Đi Đến (không bấm Chiêu Mộ), không bấm \u003e\u003e tăng tốc và tự đóng bảng Tăng Tốc Kim Cương bằng X",
+    "versionCode":  16,
+    "versionName":  "6.3.0",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.3.0.apk",
+    "sha256":  "80ab11e71cb9a413bc88f37d4eaa74f3818b0e4d4a9fe6a9eedd4c70e017c9f7",
+    "sizeBytes":  3600577,
+    "changelog":  "- Thiết kế lại giao diện 3 tab gọn nhẹ (Trang chủ, Nhật ký, Ứng dụng) \u0026 bong bóng nổi nâng cấp\n- Sửa lỗi Auto Tình báo dừng giữa chừng, kẹt bảng thưởng giả \u0026 lỗi bật tool không tự chạy\n- Auto Thành trì ưu tiên nhận quà, tự dò tâm rương theo vị trí cuộn ngang (nhận chuẩn rương mốc #5+)\n- Nâng cấp tương thích đa thiết bị (K20 Pro, Samsung S25 FE 120Hz/punch-hole, Galaxy J7 16:9, 20:9 \u0026 Android 14+)",
     "forceUpdate":  false
 }

@@ -5,11 +5,16 @@ import com.autoproduce.waterworld.core.PointF2
 import com.autoproduce.waterworld.core.blue
 import com.autoproduce.waterworld.core.green
 import com.autoproduce.waterworld.core.red
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 enum class SiegeScreen { WORLD_MAP, SIEGE_MODAL, CITY_POPUP, FLEET_PICKER, SPEEDUP_GUARD, REWARD, UNKNOWN }
 
 enum class OrderKind { ATTACK, DEFEND }
+
+/** World Map fleet badge: "Nhàn Rỗi", "Đang chuẩn bị chiến đấu", or anything else (marching, garrisoned, repairing). */
+enum class WorldFleet { IDLE, STANDBY, BUSY }
 
 data class SiegeOrder(
     val slot: Int,
@@ -47,88 +52,141 @@ class SiegeVision(val intel: IntelVision = IntelVision()) {
      * immediately closes it via X and NEVER spends diamonds.
      */
     fun isSpeedupPopup(f: Frame): Boolean {
-        val yellowBtn = f.frac(430f, 1385f, 675f, 1485f, 6f) { r, g, b ->
+        val yellowBtn = f.frac(430f, f.yc(1385), 675f, f.yc(1485), 6f) { r, g, b ->
             r > 205 && g > 150 && b < 85
         }
         if (yellowBtn < 0.22f) return false
-        val headerPurple = f.frac(160f, 815f, 860f, 895f, 10f) { r, g, b ->
+        val headerPurple = f.frac(160f, f.yc(815), 860f, f.yc(895), 10f) { r, g, b ->
             b > 140 && r in 80..155 && g in 80..150 && b > g + 25
         }
         return headerPurple >= 0.45f
     }
 
-    fun speedupClosePoint(): PointF2 = PointF2(945f, 855f)
+    fun speedupClosePoint(f: Frame): PointF2 = PointF2(945f, f.yc(855))
 
     /** Detects the "Tranh Đoạt Thành Trì" event popup (blue "Đi Đến" + pink reward ribbon + teal chest bar). */
     fun isSiegeModal(f: Frame): Boolean {
-        val goBlue = f.frac(410f, 1785f, 670f, 1885f, 8f) { r, g, b ->
+        val goBlue = f.frac(410f, f.yc(1785), 670f, f.yc(1885), 8f) { r, g, b ->
             b > 200 && g in 110..195 && r < 95 && b - r > 110
         }
         if (goBlue < 0.28f) return false
-        val pinkRibbon = f.frac(250f, 1470f, 820f, 1525f, 8f) { r, g, b ->
+        val pinkRibbon = f.frac(250f, f.yc(1470), 820f, f.yc(1525), 8f) { r, g, b ->
             r > 210 && g > 135 && b > 175 && r > g + 25
         }
         if (pinkRibbon < 0.30f) return false
-        val chestBand = f.frac(150f, 1225f, 930f, 1275f, 10f) { r, g, b ->
+        val chestBand = f.frac(150f, f.yc(1225), 930f, f.yc(1275), 10f) { r, g, b ->
             g > 100 && b > 105 && r < 85
         }
         return chestBand >= 0.30f
     }
 
-    fun siegeModalOpenPoint(): PointF2 = PointF2(330f, 200f)
+    fun siegeModalOpenPoint(): PointF2 = PointF2(330f, 215f)
 
-    fun siegeModalClosePoint(): PointF2 = PointF2(952f, 458f)
+    fun siegeModalClosePoint(f: Frame): PointF2 = PointF2(952f, f.yc(458))
 
     /** True when the World Map "Tranh Đoạt Thành Trì" top icon shows a red "!" notification badge. */
     fun hasSiegeRedBadge(f: Frame): Boolean {
-        val red = f.frac(350f, 100f, 412f, 165f, 3f) { r, g, b ->
-            r > 180 && g < 68 && b < 68
+        // J7 (LCD) renders the badge crimson (b ≈ 80–100); K20 (AMOLED) renders it pure red.
+        // Check both normal y=100..165 and punch-hole-shifted y=160..225 (e.g. S25 FE).
+        val r1 = f.frac(350f, 100f, 412f, 165f, 3f) { r, g, b ->
+            r > 180 && g < 80 && b < 110 && r - b > 100
         }
-        return red >= 0.008f
+        val r2 = f.frac(350f, 160f, 412f, 225f, 3f) { r, g, b ->
+            r > 180 && g < 80 && b < 110 && r - b > 100
+        }
+        return max(r1, r2) >= 0.008f
     }
 
     /**
-     * Scans the visible milestone chests in SIEGE_MODAL and returns the center of the first
-     * golden chest that does NOT already have a green checkmark.
-     * Checks the 4 default slot centers first, then scans across the chest bar so chests #5+
-     * at any horizontal scroll offset are also detected cleanly.
+     * Shift-invariant chest-bar scan: finds horizontal centers of all visible unlocked/active
+     * milestone chests (golden body or bright yellow ring) regardless of auto-scroll offset.
+     */
+    private fun findChestRuns(f: Frame): List<Float> {
+        val out = ArrayList<Float>(5)
+        val y0 = f.yc(1290)
+        val y1 = f.yc(1440)
+        var runStart = -1f
+        var runEnd = -1f
+        var x = 120f
+        while (x <= 944f) {
+            val colFrac = f.frac(x, y0, x + 3.5f, y1, 4f) { r, g, b ->
+                (r > 195 && g > 145 && b < 95) || (r > 225 && g > 195 && b < 65)
+            }
+            if (colFrac >= 0.08f) {
+                if (runStart < 0f) runStart = x
+                runEnd = x
+            } else if (runStart >= 0f && x - runEnd > 16f) {
+                if (runEnd - runStart in 75f..175f) out.add((runStart + runEnd) / 2f)
+                runStart = -1f
+            }
+            x += 4f
+        }
+        if (runStart >= 0f && runEnd - runStart in 75f..175f) {
+            out.add((runStart + runEnd) / 2f)
+        }
+        return out
+    }
+
+    /**
+     * Scans the visible milestone chests in SIEGE_MODAL using shift-invariant run detection and
+     * returns the true center of the first unlocked chest that does NOT have a green checkmark or countdown.
      */
     fun findClaimableChest(f: Frame): PointF2? {
-        for (cx in CHEST_XS) {
-            if (isChestClaimableAt(f, cx)) return PointF2(cx, CHEST_Y)
-        }
-        var cx = 185f
-        while (cx <= 835f) {
-            if (isChestClaimableAt(f, cx)) return PointF2(cx, CHEST_Y)
-            cx += 30f
+        for (center in findChestRuns(f)) {
+            if (isChestClaimableAt(f, center)) return PointF2(center, f.yc(CHEST_Y))
         }
         return null
     }
 
-    /** Counts how many of the 4 visible milestone chest slots already have a green checkmark. */
-    fun countClaimedChests(f: Frame): Int {
-        var claimed = 0
-        for (cx in CHEST_XS) {
-            val greenCheck = f.frac(cx - 55f, 1305f, cx + 55f, 1425f, 5f) { r, g, b ->
-                g > 165 && g - r > 45 && g - b > 45
-            }
-            if (greenCheck >= 0.04f) claimed++
-        }
-        return claimed
+    /** Counts how many visible milestone chests already have a green checkmark. */
+    fun countClaimedChests(f: Frame): Int = findChestRuns(f).count { center ->
+        f.frac(center - 55f, f.yc(1305), center + 55f, f.yc(1425), 4f) { r, g, b ->
+            g > 165 && g - r > 45 && g - b > 45
+        } >= 0.04f
     }
 
     /** Horizontal drag points to scroll the milestone chest row left and reveal chests #5+. */
-    fun chestRowSwipeLeftPoints(): List<PointF2> = listOf(PointF2(820f, CHEST_Y), PointF2(200f, CHEST_Y))
+    fun chestRowSwipeLeftPoints(f: Frame): List<PointF2> = listOf(PointF2(820f, f.yc(CHEST_Y)), PointF2(200f, f.yc(CHEST_Y)))
 
-    private fun isChestClaimableAt(f: Frame, cx: Float): Boolean {
-        val gold = f.frac(cx - 65f, 1295f, cx + 65f, 1435f, 5f) { r, g, b ->
-            r > 195 && g > 145 && b < 95
-        }
-        if (gold < 0.10f) return false
-        val greenCheck = f.frac(cx - 85f, 1305f, cx + 85f, 1425f, 5f) { r, g, b ->
+    private fun isChestClaimableAt(f: Frame, center: Float): Boolean {
+        val greenCheck = f.frac(center - 55f, f.yc(1305), center + 55f, f.yc(1425), 4f) { r, g, b ->
             g > 165 && g - r > 45 && g - b > 45
         }
-        return greenCheck < 0.025f
+        if (greenCheck >= 0.035f) return false
+        val countdown = f.frac(center - 55f, f.yc(1405), center + 55f, f.yc(1445), 3f) { r, g, b ->
+            min(r, min(g, b)) > 215
+        }
+        if (countdown >= 0.05f) return false
+        val gold = f.frac(center - 60f, f.yc(1295), center + 60f, f.yc(1435), 4f) { r, g, b ->
+            r > 195 && g > 145 && b < 95
+        }
+        val yellowRing = f.frac(center - 72f, f.yc(1285), center + 72f, f.yc(1445), 4f) { r, g, b ->
+            r > 225 && g > 195 && b < 65
+        }
+        return gold >= 0.10f || yellowRing >= 0.018f
+    }
+
+    /** Coarse 12x3 grey signature of the milestone chest row to detect whether a swipe scrolled. */
+    fun chestRowSignature(f: Frame): IntArray {
+        val sig = IntArray(36)
+        val y0 = f.yc(1310)
+        val cellW = 60f
+        val cellH = 110f / 3f
+        for (gy in 0 until 3) for (gx in 0 until 12) {
+            var sum = 0; var n = 0
+            var y = y0 + gy * cellH
+            while (y < y0 + (gy + 1) * cellH) {
+                var x = 150f + gx * cellW
+                while (x < 150f + (gx + 1) * cellW) {
+                    val c = f.rgb(x, y)
+                    sum += (red(c) + green(c) + blue(c)) / 3; n++
+                    x += 6f
+                }
+                y += 6f
+            }
+            sig[gy * 12 + gx] = if (n > 0) sum / n else 0
+        }
+        return sig
     }
 
     /**
@@ -139,6 +197,8 @@ class SiegeVision(val intel: IntelVision = IntelVision()) {
         val out = ArrayList<SiegeOrder>(4)
         for (idx in ORDER_SLOT_YS.indices) {
             val cy = ORDER_SLOT_YS[idx]
+            // The game's centred "18+" badge sits on the 4th order slot on short (16:9) screens.
+            if (abs(cy - f.yc(BADGE18_Y)) < 110f) continue
             val greenFlag = f.frac(15f, cy - 65f, 65f, cy - 10f, 3f) { r, g, b ->
                 g > 165 && g - b > 80 && r < 185
             } >= 0.035f
@@ -210,29 +270,66 @@ class SiegeVision(val intel: IntelVision = IntelVision()) {
     }
 
     /**
-     * Counts how many of the 3 bottom-left World Map fleets are ready to deploy for Siege:
-     * includes BOTH "Nhàn Rỗi" (idle) AND "Đang chuẩn bị chiến đấu" (standby cyan helmet badge).
+     * Indices (0..2) of the bottom-left World Map fleets that can be sent now:
+     * "Nhàn Rỗi" (idle) or "Đang chuẩn bị chiến đấu" (standby helmet badge).
+     * "Đang trú phòng" (garrisoned, cyan tent badge) is NOT available — the fleet picker shows no
+     * checkbox for it.
      */
-    fun countAvailableFleetsOnWorldMap(f: Frame): Int {
+    fun availableFleetSlots(f: Frame): List<Int> =
+        fleetStates(f).withIndex().filter { it.value != WorldFleet.BUSY }.map { it.index }
+
+    /** State of each of the 3 bottom-left World Map fleets. */
+    fun fleetStates(f: Frame): List<WorldFleet> {
         val y0 = f.yb(2002); val y1 = f.yb(2022)
-        var avail = 0
-        for (x0 in WORLD_FLEET_XS) {
-            // Check "Nhàn Rỗi" white text
+        return WORLD_FLEET_XS.map { x0 ->
             val ltxt = countPred(f, x0 + 38f, y0, x0 + 60f, y1, 2f) { r, g, b -> min(r, min(g, b)) > 140 }
             val rtxt = countPred(f, x0 + 95f, y0, x0 + 126f, y1, 2f) { r, g, b -> min(r, min(g, b)) > 140 }
-            if (ltxt >= 20 && rtxt >= 44) {
-                avail++
-                continue
-            }
-            // Check "Đang chuẩn bị chiến đấu" cyan badge at bottom-left of portrait
-            val cyanStandby = f.frac(x0 + 4f, f.yb(1990), x0 + 44f, f.yb(2026), 3f) { r, g, b ->
+            // Standby and garrison badges hold about the same cyan; the standby label
+            // ("Đang chuẩn / bị chiến đấu") starts right next to the badge, the garrison one
+            // ("Đang trú / phòng") leaves that spot mostly empty.
+            val cyanBadge = f.frac(x0 + 4f, f.yb(1990), x0 + 44f, f.yb(2026), 3f) { r, g, b ->
                 b > 150 && g > 140 && r < 95
             }
-            if (cyanStandby >= 0.04f) {
-                avail++
+            val textNearBadge = f.frac(x0 + 40f, f.yb(1994), x0 + 64f, f.yb(2008), 2f) { r, g, b -> min(r, min(g, b)) > 170 }
+            // The two-soldier standby badge is wide at its top; the garrison tent narrows to a peak.
+            val badgeTop = f.frac(x0, f.yb(2002), x0 + 48f, f.yb(2011), 2f) { r, g, b -> b > 150 && g > 140 && r < 110 }
+            when {
+                cyanBadge >= 0.04f -> if (textNearBadge >= 0.13f || badgeTop >= 0.2f) WorldFleet.STANDBY else WorldFleet.BUSY
+                ltxt >= 20 && rtxt >= 44 -> WorldFleet.IDLE
+                else -> WorldFleet.BUSY
             }
         }
-        return avail
+    }
+
+    fun countAvailableFleetsOnWorldMap(f: Frame): Int = availableFleetSlots(f).size
+
+    /**
+     * Coarse 6x3 grey signature of one fleet's status label on the World Map. Used to remember
+     * "this card looked available but the picker refused it" until the card visibly changes.
+     */
+    fun fleetCardSignature(f: Frame, slot: Int): IntArray {
+        val x0 = WORLD_FLEET_XS[slot]
+        val sig = IntArray(18)
+        for (gy in 0 until 3) for (gx in 0 until 6) {
+            var sum = 0; var n = 0
+            var y = f.yb(1988) + gy * 13f
+            while (y < f.yb(1988) + (gy + 1) * 13f) {
+                var x = x0 + gx * 22f
+                while (x < x0 + (gx + 1) * 22f) {
+                    val c = f.rgb(x, y)
+                    sum += (red(c) + green(c) + blue(c)) / 3; n++
+                    x += 3f
+                }
+                y += 3f
+            }
+            sig[gy * 6 + gx] = if (n > 0) sum / n else 0
+        }
+        return sig
+    }
+
+    /** True when any visible milestone chest shows a white countdown ("00:00:58") — it unlocks soon. */
+    fun hasChestCountdown(f: Frame): Boolean = COUNTDOWN_XS.any { cx ->
+        f.frac(cx - 60f, f.yc(1405), cx + 60f, f.yc(1445), 3f) { r, g, b -> min(r, min(g, b)) > 215 } >= 0.05f
     }
 
     private fun findFortressCardBottom(f: Frame): Float? {
@@ -292,8 +389,10 @@ class SiegeVision(val intel: IntelVision = IntelVision()) {
     }
 
     companion object {
+        private const val BADGE18_Y = 1170f
         private val ORDER_SLOT_YS = floatArrayOf(485f, 645f, 805f, 965f)
         private val CHEST_XS = floatArrayOf(205f, 395f, 585f, 775f)
+        private val COUNTDOWN_XS = floatArrayOf(205f, 300f, 395f, 490f, 585f, 680f, 775f, 870f)
         private const val CHEST_Y = 1365f
         private val WORLD_FLEET_XS = floatArrayOf(10f, 152f, 294f)
     }

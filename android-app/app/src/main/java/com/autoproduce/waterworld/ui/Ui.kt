@@ -13,6 +13,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.SwitchCompat
+import com.autoproduce.waterworld.data.Mode
 import com.autoproduce.waterworld.data.Phase
 
 /** Shared look for the app screens and the floating panel: deep-sea navy, cyan water, harvest gold. */
@@ -41,6 +43,162 @@ object Pal {
         Phase.ERROR -> RED
         Phase.IDLE -> DIM
     }
+
+    fun mode(m: Mode): Int = when (m) {
+        Mode.FARM -> FARM
+        Mode.MERGE -> MERGE
+        Mode.INTEL -> INTEL
+        Mode.SIEGE -> SIEGE
+        Mode.NONE -> CYAN
+    }
+
+    /** [c] at [a] (0..255) opacity. */
+    fun alpha(c: Int, a: Int): Int = (c and 0x00FFFFFF) or (a shl 24)
+}
+
+/** Round tinted badge holding an emoji, used for mode icons everywhere. */
+fun Context.iconBadge(m: Mode, sizeDp: Int = 40): TextView = text(m.icon, sizeDp * 0.48f).apply {
+    gravity = Gravity.CENTER
+    includeFontPadding = false
+    background = round(Pal.alpha(Pal.mode(m), 0x33), 999f, Pal.alpha(Pal.mode(m), 0x88), 1f)
+    layoutParams = lp(dpi(sizeDp), dpi(sizeDp))
+}
+
+/** Title + subtitle on the left, an on/off switch on the right; the whole row toggles. */
+fun Context.switchRow(title: String, sub: String?, value: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
+    val sw = SwitchCompat(this).apply {
+        isChecked = value
+        thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Color.WHITE, Pal.SUB))
+        trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Pal.GREEN, Pal.LINE))
+        setOnCheckedChangeListener { _, v -> onChange(v) }
+        isFocusable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    return hbox(12) {
+        setPadding(0, dpi(4), 0, dpi(4))
+        isClickable = true
+        background = ripple(round(Color.TRANSPARENT, 12f))
+        setOnClickListener { sw.toggle() }
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = android.widget.Switch::class.java.name
+                info.isCheckable = true
+                info.isChecked = sw.isChecked
+            }
+        }
+        addView(vbox(gapDp = 3) {
+            addView(text(title, 14.5f, Pal.TEXT, bold = true))
+            if (sub != null) addView(text(sub, 12f, Pal.SUB))
+        }, lp(0, WRAP, 1f))
+        addView(sw, lp(WRAP, WRAP))
+    }
+}
+
+/** − value + control. */
+fun Context.stepper(title: String, sub: String?, value: Int, min: Int, max: Int, step: Int, fmt: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
+    var v = value
+    val label = text(fmt(v), 15f, Pal.TEXT, bold = true).apply {
+        gravity = Gravity.CENTER
+        maxLines = 1
+        minWidth = dpi(68)
+        setPadding(dpi(4), 0, dpi(4), 0)
+    }
+    lateinit var minus: TextView
+    lateinit var plus: TextView
+    fun paint() {
+        minus.alpha = if (v > min) 1f else 0.35f
+        plus.alpha = if (v < max) 1f else 0.35f
+    }
+    fun btn(s: String, d: Int, desc: String) = text(s, 20f, Pal.CYAN, bold = true).apply {
+        gravity = Gravity.CENTER
+        contentDescription = "$desc $title"
+        background = ripple(round(Pal.BG2, 999f, Pal.LINE, 1f))
+        setOnClickListener {
+            val nv = (v + d).coerceIn(min, max)
+            if (nv != v) { v = nv; label.text = fmt(v); paint(); onChange(v) }
+        }
+    }
+    minus = btn("−", -step, "Giảm")
+    plus = btn("+", step, "Tăng")
+    paint()
+    return hbox(8) {
+        addView(vbox(gapDp = 3) {
+            addView(text(title, 14.5f, Pal.TEXT, bold = true))
+            if (sub != null) addView(text(sub, 12f, Pal.SUB))
+        }, lp(0, WRAP, 1f))
+        addView(minus, lp(dpi(38), dpi(38)))
+        addView(label, lp(WRAP, WRAP))
+        addView(plus, lp(dpi(38), dpi(38)))
+    }
+}
+
+/** Single-choice row of equal pills. */
+fun Context.segmented(options: List<String>, selected: Int, accent: Int, onPick: (Int) -> Unit): LinearLayout {
+    val box = hbox(6) {
+        setPadding(dpi(4), dpi(4), dpi(4), dpi(4))
+        background = round(Pal.BG2, 999f, Pal.LINE, 1f)
+    }
+    var cur = selected
+    fun paint() {
+        for (i in 0 until box.childCount) {
+            val t = box.getChildAt(i) as TextView
+            val on = i == cur
+            t.setTextColor(if (on) Pal.BG else Pal.TEXT)
+            t.typeface = Typeface.create(Typeface.DEFAULT, if (on) Typeface.BOLD else Typeface.NORMAL)
+            t.background = ripple(round(if (on) accent else Color.TRANSPARENT, 999f))
+            t.isSelected = on
+        }
+    }
+    options.forEachIndexed { i, s ->
+        box.addView(text(s, 13.5f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dpi(9), 0, dpi(9))
+            setOnClickListener { if (cur != i) { cur = i; paint(); onPick(i) } }
+        }, lp(0, WRAP, 1f))
+    }
+    paint()
+    return box
+}
+
+/** Vertical single-choice list (radio style) for options too long for a segmented row. */
+fun Context.choiceList(options: List<Pair<String, String?>>, selected: Int, accent: Int, onPick: (Int) -> Unit): LinearLayout {
+    val box = vbox(gapDp = 6)
+    var cur = selected
+    val rows = ArrayList<Triple<LinearLayout, TextView, TextView>>()
+    fun paint() = rows.forEachIndexed { i, (row, dot, title) ->
+        val on = i == cur
+        row.background = ripple(round(if (on) Pal.alpha(accent, 0x22) else Pal.BG2, 14f, if (on) accent else Pal.LINE, 1f))
+        dot.text = if (on) "●" else "○"
+        dot.setTextColor(if (on) accent else Pal.DIM)
+        title.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        row.isSelected = on
+    }
+    options.forEachIndexed { i, (t, sub) ->
+        val dot = text("○", 16f).apply { gravity = Gravity.CENTER }
+        val title = text(t, 14f, Pal.TEXT)
+        val row = hbox(10) {
+            setPadding(dpi(12), dpi(10), dpi(12), dpi(10))
+            isClickable = true
+            setOnClickListener { if (cur != i) { cur = i; paint(); onPick(i) } }
+            addView(dot, lp(dpi(20), WRAP))
+            addView(vbox(gapDp = 2) {
+                addView(title)
+                if (sub != null) addView(text(sub, 11.5f, Pal.SUB))
+            }, lp(0, WRAP, 1f))
+        }
+        rows += Triple(row, dot, title)
+        box.addView(row)
+    }
+    paint()
+    return box
+}
+
+/** Thin divider line. */
+fun Context.divider(): View = View(this).apply {
+    setBackgroundColor(Pal.LINE)
+    layoutParams = lp(MATCH, 1)
+    alpha = 0.6f
 }
 
 fun Context.dp(v: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)

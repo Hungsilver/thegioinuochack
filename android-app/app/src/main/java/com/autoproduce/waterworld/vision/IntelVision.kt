@@ -55,37 +55,57 @@ class IntelVision {
     }
 
     fun isReward(f: Frame): Boolean {
-        val banner = f.frac(240f, 175f, 840f, 265f, 8f) { r, g, b ->
-            (r > 180 && b > 180 && g < 195) || (r in 25..75 && g in 25..75 && b in 70..135)
-        }
-        if (banner < 0.60f) return false
+        val bannerOk = hasRewardBannerAt(f, 175f)
+            || hasRewardBannerAt(f, 235f)
+            || hasRewardBannerAt(f, f.yc(175f).coerceAtLeast(80f))
+        if (!bannerOk) return false
         val darkBg = f.frac(180f, f.yb(1200), 900f, f.yb(1700), 18f) { r, g, b ->
             abs(r - 48) <= 32 && abs(g - 71) <= 32 && abs(b - 105) <= 32
         }
         val lav = lavenderCardFrac(f)
-        return darkBg >= 0.80f && lav < 0.15f
+        return darkBg >= 0.75f && lav < 0.15f
+    }
+
+    private fun hasRewardBannerAt(f: Frame, y0: Float): Boolean {
+        val y1 = y0 + 90f
+        val pinkFrac = f.frac(240f, y0, 840f, y1, 8f) { r, g, b ->
+            r > 180 && b > 180 && g < 195
+        }
+        if (pinkFrac < 0.10f) return false
+        val banner = f.frac(240f, y0, 840f, y1, 8f) { r, g, b ->
+            (r > 180 && b > 180 && g < 195) || (r in 25..75 && g in 25..75 && b in 70..135)
+        }
+        return banner >= 0.55f
     }
 
     fun isFleetPicker(f: Frame): Boolean {
-        val greenBtn = f.frac(180f, 1645f, 495f, 1750f, 6f) { r, g, _ -> g > 155 && r < 115 && g - r > 55 }
+        val greenBtn = f.frac(180f, f.yc(1645), 495f, f.yc(1750), 6f) { r, g, _ -> g > 155 && r < 115 && g - r > 55 }
         if (greenBtn < 0.28f) return false
-        val blueBtn = f.frac(605f, 1645f, 900f, 1750f, 6f) { r, g, b -> isSolidActionBlue(r, g, b) }
+        val blueBtn = f.frac(605f, f.yc(1645), 900f, f.yc(1750), 6f) { r, g, b -> isSolidActionBlue(r, g, b) }
         return blueBtn >= 0.28f
     }
 
     fun isIntelMap(f: Frame): Boolean {
-        val cyanTop = f.frac(160f, 280f, 840f, 345f, 10f) { r, g, b ->
-            b > 170 && g > 140 && r < 70 && b - r > 110
-        }
-        if (cyanTop < 0.65f) return false
-        val cyanCorner = f.frac(1044f, 260f, 1074f, 420f, 6f) { r, g, b ->
-            b > 165 && g > 135 && r < 75 && b - r > 100
-        }
-        return cyanCorner >= 0.35f
+        val cyanTop = max(
+            f.frac(160f, 136f, 840f, 158f, 8f, ::isIntelCyan),
+            f.frac(160f, 250f, 840f, 320f, 10f, ::isIntelCyan),
+        )
+        if (cyanTop < 0.45f) return false
+        val cyanEdge = max(
+            f.frac(1052f, 480f, 1076f, 860f, 6f, ::isIntelCyan),
+            max(
+                f.frac(1044f, 260f, 1074f, 420f, 6f, ::isIntelCyan),
+                f.frac(4f, 480f, 28f, 860f, 6f, ::isIntelCyan),
+            ),
+        )
+        return cyanEdge >= 0.35f
     }
 
     fun isWorldMap(f: Frame): Boolean {
-        val topBar = f.frac(80f, 15f, 220f, 65f, 8f) { r, g, b -> b > 70 && r < 45 && g < 45 }
+        val topBar = max(
+            f.frac(80f, 15f, 220f, 65f, 8f) { r, g, b -> b > 70 && r < 45 && g < 45 },
+            f.frac(80f, 75f, 220f, 135f, 8f) { r, g, b -> b > 70 && r < 45 && g < 45 },
+        )
         if (topBar < 0.25f) return false
         val bottomNav = f.frac(430f, f.yb(2220), 650f, f.yb(2290), 10f) { r, g, b ->
             Rgb(r, g, b).near(WORLD_NAV_BG, 28)
@@ -289,8 +309,8 @@ class IntelVision {
     // ------------------------------------------------------------------ intel map pins
 
     fun scanPins(f: Frame): List<IntelPin> {
-        val yMin = 580f
-        val yMax = min(f.yb(1890), f.refH - 1f)
+        val yMin = max(200f, f.yc(580))
+        val yMax = min(if (hasIntelBackButton(f)) f.yb(2040) else f.yb(1890), f.refH - 1f)
         val step = 4
         val xStart = 88
         val xEnd = 1020
@@ -408,7 +428,7 @@ class IntelVision {
         var anyIdleRow = -1
         var idleCount = 0
         for (row in FLEET_ROW_YS.indices) {
-            val ry = FLEET_ROW_YS[row]
+            val ry = f.yc(FLEET_ROW_YS[row])
             val greenCount = countPred(f, 42f, ry - 36f, 118f, ry + 36f, 3f) { r, g, b ->
                 g > 155 && g - b > 45 && g - r > 10
             }
@@ -430,17 +450,23 @@ class IntelVision {
             checkedRow = checkedRow,
             anyIdleRow = anyIdleRow,
             idleCount = idleCount,
-            xuatQuan = PointF2(752f, 1697f),
-            closeBtn = PointF2(1027f, 536f),
+            xuatQuan = PointF2(752f, f.yc(1697)),
+            closeBtn = PointF2(1027f, f.yc(536)),
         )
     }
+
+    fun rowCheckboxPoint(f: Frame, row: Int): PointF2 =
+        PointF2(72f, f.yc(FLEET_ROW_YS[row.coerceIn(0, FLEET_ROW_YS.lastIndex)]))
 
     fun rowCheckboxPoint(row: Int): PointF2 = PointF2(72f, FLEET_ROW_YS[row.coerceIn(0, FLEET_ROW_YS.lastIndex)])
 
     // ------------------------------------------------------------------ helpers
 
     private fun lavenderCardFrac(f: Frame): Float =
-        f.frac(200f, 650f, 880f, 950f, 16f) { r, g, b -> r > 190 && g > 195 && b > 220 && b >= r }
+        f.frac(200f, f.yc(650), 880f, f.yc(950), 16f) { r, g, b -> r > 190 && g > 195 && b > 220 && b >= r }
+
+    private fun isIntelCyan(r: Int, g: Int, b: Int): Boolean =
+        b > 165 && g > 135 && r < 75 && b - r > 100
 
     private fun isSolidActionBlue(r: Int, g: Int, b: Int): Boolean =
         b > 205 && g in 110..195 && r < 85 && b - r > 120

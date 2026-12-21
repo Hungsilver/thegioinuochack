@@ -362,6 +362,141 @@ class IntelVisionTest {
         assertTrue("Should NOT tap a CLAIMABLE pin before idle fleets are dispatched",
             tappedOnMap.none { tp -> claimables.any { it.center.dist(tp) < 20f } })
     }
+
+    private fun cropOrPadVertical(f: Frame, targetRefH: Int): Frame {
+        val w = f.width
+        val targetH = (targetRefH * f.s).toInt()
+        val out = IntArray(w * targetH)
+        val srcOffset = (f.height - targetH) / 2
+        for (y in 0 until targetH) {
+            val sy = (y + srcOffset).coerceIn(0, f.height - 1)
+            System.arraycopy(f.px, sy * w, out, y * w, w)
+        }
+        return Frame(w, targetH, out, f.seq + 1L)
+    }
+
+    @Test fun isReward_rejects_dark_ocean_without_pink_banner() {
+        val w = 540
+        val h = 1170
+        val px = IntArray(w * h) { (0xFF shl 24) or (48 shl 16) or (71 shl 8) or 105 }
+        val bannerY1 = (300f * (w / 1080f)).toInt()
+        for (y in 0 until bannerY1) {
+            for (x in 0 until w) {
+                px[y * w + x] = (0xFF shl 24) or (50 shl 16) or (50 shl 8) or 100
+            }
+        }
+        val ocean = Frame(w, h, px, 1L)
+        assertTrue(!iv.isReward(ocean))
+        assertEquals(IntelScreen.UNKNOWN, iv.classifyScreen(ocean))
+    }
+
+    @Test fun s25_fe_punch_hole_cutout_and_docked_bubble_compatibility() {
+        // Punch-hole safe area shifts top HUD down while bottom nav stays bottom-anchored.
+        val world = Shots.frame("intel_world.jpg")
+        val cutoutPx = world.px.copyOf()
+        val dy = (65f * world.s).toInt()
+        val half = world.height / 2
+        for (y in half - 1 downTo dy) {
+            System.arraycopy(world.px, (y - dy) * world.width, cutoutPx, y * world.width, world.width)
+        }
+        val cutoutEnd = (72f * world.s).toInt()
+        for (y in 0 until cutoutEnd) {
+            for (x in 0 until world.width) cutoutPx[y * world.width + x] = 0xFF000000.toInt()
+        }
+        val worldWithCutout = Frame(world.width, world.height, cutoutPx, 2L)
+        assertEquals(IntelScreen.WORLD_MAP, iv.classifyScreen(worldWithCutout))
+
+        val map = Shots.frame("intel_map.jpg")
+        val mapWithBubble = Frame(map.width, map.height, map.px, 3L).apply {
+            maskRef = RectI(890, 170, 1080, 380)
+        }
+        assertEquals(IntelScreen.INTEL_MAP, iv.classifyScreen(mapWithBubble))
+
+        val rewardShifted = shiftVertical(Shots.frame("intel_reward.jpg"), 60)
+        assertEquals(IntelScreen.REWARD, iv.classifyScreen(rewardShifted))
+    }
+
+    @Test fun fleet_picker_tracks_j7_1920_and_tall_2400_heights() {
+        val ready = Shots.frame("intel_fleet_ready.jpg")
+        val busy = Shots.frame("intel_fleet_busy.jpg")
+        for (targetH in listOf(1920, 2400)) {
+            val rf = cropOrPadVertical(ready, targetH)
+            assertEquals("ready refH=$targetH", IntelScreen.FLEET_PICKER, iv.classifyScreen(rf))
+            val rState = iv.analyzeFleetPicker(rf)
+            assertTrue("ready state refH=$targetH", rState.ready)
+            assertEquals("checkedRow refH=$targetH", 0, rState.checkedRow)
+            assertEquals("idleCount refH=$targetH", 3, rState.idleCount)
+            assertEquals("xuatQuan.y refH=$targetH", rf.yc(1697), rState.xuatQuan.y, 1f)
+
+            val bf = cropOrPadVertical(busy, targetH)
+            assertEquals("busy refH=$targetH", IntelScreen.FLEET_PICKER, iv.classifyScreen(bf))
+            val bState = iv.analyzeFleetPicker(bf)
+            assertTrue("busy !ready refH=$targetH", !bState.ready)
+            assertEquals("busy idleCount refH=$targetH", 0, bState.idleCount)
+        }
+    }
+
+    @Test fun intel_bot_escapes_stuck_reward_and_tolerates_transient_unknown() = kotlinx.coroutines.runBlocking {
+        // 1. Stuck REWARD screen must throw StopBot instead of looping forever.
+        val reward = Shots.frame("intel_reward.jpg")
+        var taps = 0
+        var seq = 1L
+        var fakeNow = 1000L
+        val stuckRewardDev = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame {
+                fakeNow += 500L
+                return Frame(reward.width, reward.height, reward.px, ++seq)
+            }
+            override suspend fun tap(p: PointF2, holdMs: Long): Boolean { taps++; return true }
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = false
+        }
+        var stoppedReward = false
+        try {
+            IntelBot(stuckRewardDev, iv, { IntelSettings() }, clock = { fakeNow }).run({}, {}, {})
+        } catch (_: com.autoproduce.waterworld.bot.StopBot) {
+            stoppedReward = true
+        }
+        assertTrue("Expected StopBot on stuck REWARD", stoppedReward)
+        assertEquals(4, taps)
+
+        // 2. Transient UNKNOWN (< 35s) recovers cleanly when World Map returns.
+        val blank = Frame(540, 1170, IntArray(540 * 1170) { 0xFF000000.toInt() }, 0L)
+        val busyWorld = Shots.frame("intel_world_garrison.jpg")
+        var calls = 0
+        fakeNow = 1000L
+        seq = 1L
+        val transientDev = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame {
+                calls++
+                fakeNow += 280L
+                val src = if (calls <= 15) blank else busyWorld
+                return Frame(src.width, src.height, src.px, ++seq)
+            }
+            override suspend fun tap(p: PointF2, holdMs: Long) = true
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = false
+        }
+        IntelBot(transientDev, iv, { IntelSettings(claimRewards = false, waitForFleet = false) }, clock = { fakeNow }).run({}, {}, {})
+        assertTrue("Expected recovery after >12 transient UNKNOWN frames, calls=$calls", calls >= 16)
+
+        // 3. Persistent UNKNOWN past 35s throws StopBot.
+        fakeNow = 1000L
+        seq = 1L
+        val stuckUnknownDev = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame {
+                fakeNow += 10_000L
+                return Frame(blank.width, blank.height, blank.px, ++seq)
+            }
+            override suspend fun tap(p: PointF2, holdMs: Long) = true
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = false
+        }
+        var stoppedUnknown = false
+        try {
+            IntelBot(stuckUnknownDev, iv, { IntelSettings() }, clock = { fakeNow }).run({}, {}, {})
+        } catch (_: com.autoproduce.waterworld.bot.StopBot) {
+            stoppedUnknown = true
+        }
+        assertTrue("Expected StopBot after persistent UNKNOWN", stoppedUnknown)
+    }
 }
 
 class FarmZoomOutTest {

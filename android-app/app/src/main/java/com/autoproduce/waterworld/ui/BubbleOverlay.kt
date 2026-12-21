@@ -35,8 +35,6 @@ import com.autoproduce.waterworld.ScreenCaptureService
 import com.autoproduce.waterworld.data.Live
 import com.autoproduce.waterworld.data.Mode
 import com.autoproduce.waterworld.data.Phase
-import com.autoproduce.waterworld.data.Seeds
-import com.autoproduce.waterworld.data.SettingsStore
 import com.autoproduce.waterworld.data.Telemetry
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -275,11 +273,12 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
         pv.card.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(0.8f)).start()
     }
 
-    private fun cardHeightGuess() = ctx.dp(490f)
+    private fun cardHeightGuess() = ctx.dp(400f)
 
     private fun collapseNow(animate: Boolean) {
-        val root = panel ?: return
+        val root = panel ?: run { ctl.pause(false); return }
         panel = null
+        panelViews?.dispose()
         panelViews = null
         val done = {
             try { wm.removeView(root) } catch (_: Throwable) {}
@@ -290,169 +289,165 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
         if (animate) root.animate().alpha(0f).setDuration(140).withEndAction(done).start() else done()
     }
 
-    /** The control card. */
+    /**
+     * The control card: one row per mode. Idle rows start with one tap; the running row opens up
+     * with live status, counters, elapsed time and a big Stop button.
+     */
     private inner class PanelViews {
-        val status: TextView
-        val dot: View
-        val farmCard: LinearLayout; val farmStats: TextView; val farmBtn: TextView
-        val mergeCard: LinearLayout; val mergeStats: TextView; val mergeBtn: TextView
-        val intelCard: LinearLayout; val intelStats: TextView; val intelBtn: TextView
-        val siegeCard: LinearLayout; val siegeStats: TextView; val siegeBtn: TextView
-        val chipPlant: TextView; val chipSeed: TextView; val chipSpeed: TextView; val chipEnergy: TextView
-        val chipIntelRarity: TextView; val chipIntelClaim: TextView
-        val chipSiegeMode: TextView; val chipSiegeChest: TextView
         val card: LinearLayout
+        private val status: TextView
+        private val dot: View
+        private val errorBox: LinearLayout
+        private val errorText: TextView
+        private val hint: TextView
+        private val rows = Mode.BOTS.map { ModeRow(it) }
+        private val ticker = object : Runnable {
+            override fun run() {
+                rows.forEach { it.tick() }
+                main.postDelayed(this, 1000L)
+            }
+        }
 
         init {
             val c = ctx
-            status = c.text("", 13f, Pal.SUB).apply { maxLines = 2 }
-            dot = View(c).apply { background = c.round(Pal.DIM, 999f) }
-            val header = c.hbox(12) {
-                addView(ImageView(c).apply { setImageResource(R.drawable.logo_round) }, lp(c.dpi(44), c.dpi(44)))
-                addView(c.vbox(gapDp = 4) {
-                    addView(c.text("TGN Auto", 18f, Pal.TEXT, bold = true))
+            status = c.text("", 12.5f, Pal.SUB).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            dot = View(c)
+            val header = c.hbox(10) {
+                addView(ImageView(c).apply { setImageResource(R.drawable.logo_round) }, lp(c.dpi(36), c.dpi(36)))
+                addView(c.vbox(gapDp = 3) {
+                    addView(c.text("TGN Auto", 16.5f, Pal.TEXT, bold = true))
                     addView(c.hbox(6) {
                         addView(dot, lp(c.dpi(8), c.dpi(8)))
                         addView(status, lp(0, WRAP, 1f))
                     })
                 }, lp(0, WRAP, 1f))
+                addView(c.text("⚙", 18f, Pal.SUB).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = "Mở ứng dụng"
+                    background = c.ripple(c.round(Pal.CARD, 999f, Pal.LINE, 1f))
+                    setOnClickListener { collapseNow(false); ctl.openApp() }
+                }, lp(c.dpi(38), c.dpi(38)))
             }
-            farmStats = c.text("", 12.5f, Pal.SUB).apply { minLines = 2 }
-            farmBtn = c.pill("Bắt đầu", Pal.FARM, sizeSp = 14f) { toggle(Mode.FARM) }
-            farmCard = modeCard("🌾", "Nông trại", "Thu hoạch, gieo hạt", farmStats, farmBtn)
-            mergeStats = c.text("", 12.5f, Pal.SUB).apply { minLines = 2 }
-            mergeBtn = c.pill("Bắt đầu", Pal.MERGE, sizeSp = 14f) { toggle(Mode.MERGE) }
-            mergeCard = modeCard("🧩", "Hợp nhất", "Gộp đồ, giao đơn", mergeStats, mergeBtn)
-            intelStats = c.text("", 12f, Pal.SUB).apply { maxLines = 1 }
-            intelBtn = c.pill("Bắt đầu", Pal.INTEL, sizeSp = 13.5f) { toggle(Mode.INTEL) }.apply {
-                setPadding(c.dpi(14), c.dpi(10), c.dpi(14), c.dpi(10))
-            }
-            intelCard = c.hbox(10) {
+            errorText = c.text("", 12.5f, Pal.TEXT)
+            errorBox = c.hbox(8) {
                 setPadding(c.dpi(12), c.dpi(10), c.dpi(12), c.dpi(10))
-                addView(c.text("🛰️", 22f))
-                addView(c.vbox(gapDp = 2) {
-                    addView(c.text("Tình báo liên minh", 14.5f, Pal.TEXT, bold = true))
-                    addView(intelStats)
-                }, lp(0, WRAP, 1f))
-                addView(intelBtn, lp(WRAP, WRAP))
+                background = c.round(Pal.alpha(Pal.RED, 0x2A), 14f, Pal.alpha(Pal.RED, 0x99), 1f)
+                addView(c.text("⚠", 15f, Pal.RED))
+                addView(errorText, lp(0, WRAP, 1f))
             }
-            siegeStats = c.text("", 12f, Pal.SUB).apply { maxLines = 1 }
-            siegeBtn = c.pill("Bắt đầu", Pal.SIEGE, sizeSp = 13.5f) { toggle(Mode.SIEGE) }.apply {
-                setPadding(c.dpi(14), c.dpi(10), c.dpi(14), c.dpi(10))
-            }
-            siegeCard = c.hbox(10) {
-                setPadding(c.dpi(12), c.dpi(10), c.dpi(12), c.dpi(10))
-                addView(c.text("⚔️", 22f))
-                addView(c.vbox(gapDp = 2) {
-                    addView(c.text("Tranh đoạt thành trì", 14.5f, Pal.TEXT, bold = true))
-                    addView(siegeStats)
-                }, lp(0, WRAP, 1f))
-                addView(siegeBtn, lp(WRAP, WRAP))
-            }
-
-            chipPlant = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(farm = s.farm.copy(autoPlant = !s.farm.autoPlant)) }; refreshChips()
-            }
-            chipSeed = c.chip("") { cycleSeed(); refreshChips() }
-            chipSpeed = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(merge = s.merge.copy(speed = s.merge.speed.next())) }; refreshChips()
-            }
-            chipEnergy = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(merge = s.merge.copy(waitForEnergy = !s.merge.waitForEnergy)) }; refreshChips()
-            }
-            chipIntelRarity = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(intel = s.intel.copy(highRarityFirst = !s.intel.highRarityFirst)) }; refreshChips()
-            }
-            chipIntelClaim = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(intel = s.intel.copy(claimRewards = !s.intel.claimRewards)) }; refreshChips()
-            }
-            chipSiegeMode = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(siege = s.siege.copy(targetMode = s.siege.targetMode.next())) }; refreshChips()
-            }
-            chipSiegeChest = c.chip("") {
-                SettingsStore.update(c) { s -> s.copy(siege = s.siege.copy(claimChests = !s.siege.claimChests)) }; refreshChips()
-            }
+            hint = c.text("Mở đúng màn hình trong game rồi bấm ▶", 11.5f, Pal.DIM)
             val footer = c.hbox(10) {
-                addView(c.chip("⚙  Mở ứng dụng") { collapseNow(false); ctl.openApp() }, lp(0, WRAP, 1f))
-                addView(c.chip("✕  Tắt bong bóng") { collapseNow(false); ctl.quit() }, lp(0, WRAP, 1f))
+                addView(hint, lp(0, WRAP, 1f))
+                addView(c.chip("✕  Tắt bong bóng") { collapseNow(false); ctl.quit() }.apply {
+                    textSize = 12.5f
+                    setPadding(c.dpi(12), c.dpi(8), c.dpi(12), c.dpi(8))
+                })
             }
-            card = c.vbox(padDp = 16, gapDp = 10) {
-                background = c.round(Pal.BG, 26f, Pal.LINE, 1f)
+            card = c.vbox(padDp = 14, gapDp = 8) {
+                background = c.round(Pal.BG, 24f, Pal.LINE, 1f)
                 elevation = c.dp(16f)
                 isClickable = true // swallow taps so they don't reach the scrim
                 addView(header)
-                addView(c.hbox(10) {
-                    addView(farmCard, lp(0, WRAP, 1f))
-                    addView(mergeCard, lp(0, WRAP, 1f))
-                })
-                addView(intelCard, lp(MATCH, WRAP))
-                addView(siegeCard, lp(MATCH, WRAP))
-                addView(c.text("Cài nhanh", 12f, Pal.DIM, bold = true))
-                addView(c.hbox(8) { addView(chipPlant, lp(0, WRAP, 1f)); addView(chipSeed, lp(0, WRAP, 1f)) })
-                addView(c.hbox(8) { addView(chipSpeed, lp(0, WRAP, 1f)); addView(chipEnergy, lp(0, WRAP, 1f)) })
-                addView(c.hbox(8) { addView(chipIntelRarity, lp(0, WRAP, 1f)); addView(chipIntelClaim, lp(0, WRAP, 1f)) })
-                addView(c.hbox(8) { addView(chipSiegeMode, lp(0, WRAP, 1f)); addView(chipSiegeChest, lp(0, WRAP, 1f)) })
+                addView(errorBox)
+                rows.forEach { addView(it.view) }
                 addView(footer)
             }
-            refreshChips()
+            main.post(ticker)
         }
 
-        private fun modeCard(icon: String, title: String, sub: String, stats: TextView, btn: TextView): LinearLayout = ctx.vbox(padDp = 12, gapDp = 8) {
-            addView(ctx.hbox(8) {
-                addView(ctx.text(icon, 22f))
-                addView(ctx.vbox(gapDp = 2) {
-                    addView(ctx.text(title, 15f, Pal.TEXT, bold = true))
-                    addView(ctx.text(sub, 11f, Pal.DIM).apply { maxLines = 1 })
-                })
-            })
-            addView(stats)
-            addView(btn, lp(MATCH, WRAP))
-        }
-
-        private fun toggle(m: Mode) {
-            val t = Live.get()
-            if (t.mode == m) ctl.stop() else ctl.start(m) // start() collapses the panel itself
-        }
-
-        private fun cycleSeed() {
-            SettingsStore.update(ctx) { s ->
-                val en = Seeds.ALL.map { it.slot }
-                val cur = s.farm.firstChoice()
-                val next = en[(en.indexOf(cur) + 1) % en.size]
-                s.copy(farm = s.farm.copy(priority = listOf(next) + s.farm.priority.filter { it != next }, enabled = s.farm.enabled + next))
-            }
-        }
-
-        fun refreshChips() {
-            val s = SettingsStore.get(ctx)
-            chipPlant.text = if (s.farm.autoPlant) "🌱 Tự gieo: Bật" else "🌱 Tự gieo: Tắt"
-            val seed = Seeds.of(s.farm.firstChoice())
-            chipSeed.text = "${seed.emoji} Ưu tiên: ${seed.name}"
-            chipSpeed.text = "⚡ Tốc độ: ${s.merge.speed.label}"
-            chipEnergy.text = if (s.merge.waitForEnergy) "⏳ Chờ thể lực: Bật" else "⏳ Chờ thể lực: Tắt"
-            chipIntelRarity.text = if (s.intel.highRarityFirst) "⭐ Ưu tiên hiếm: Bật" else "⭐ Ưu tiên hiếm: Tắt"
-            chipIntelClaim.text = if (s.intel.claimRewards) "🎁 Tự nhận: Bật" else "🎁 Tự nhận: Tắt"
-            chipSiegeMode.text = "⚔️ ${s.siege.targetMode.label}"
-            chipSiegeChest.text = if (s.siege.claimChests) "🧰 Rương thành trì: Bật" else "🧰 Rương thành trì: Tắt"
-        }
+        fun dispose() = main.removeCallbacks(ticker)
 
         fun update(t: Telemetry) {
-            status.text = t.error?.takeIf { t.phase == Phase.ERROR } ?: t.status
-            dot.background = ctx.round(Pal.phase(t.phase), 999f)
-            farmStats.text = "Thu ${t.harvested} • Gieo ${t.planted}\n${t.farmSummary}"
-            mergeStats.text = "Gộp ${t.merges} • Đơn ${t.orders}\n${t.mergeSummary}"
-            intelStats.text = "Xuất ${t.intelDispatched} • Nhận ${t.intelClaimed}"
-            siegeStats.text = "Xuất ${t.siegeDispatched} • Rương ${t.siegeChests}"
-            style(farmCard, farmBtn, t.mode == Mode.FARM, Pal.FARM)
-            style(mergeCard, mergeBtn, t.mode == Mode.MERGE, Pal.MERGE)
-            style(intelCard, intelBtn, t.mode == Mode.INTEL, Pal.INTEL)
-            style(siegeCard, siegeBtn, t.mode == Mode.SIEGE, Pal.SIEGE)
+            val running = t.mode != Mode.NONE
+            status.text = when {
+                running -> "${t.mode.title} • tạm dừng khi mở bảng này"
+                t.phase == Phase.ERROR -> "Đã dừng vì lỗi"
+                else -> "Sẵn sàng"
+            }
+            dot.background = ctx.round(if (running) Pal.AMBER else Pal.phase(t.phase), 999f)
+            val err = t.error?.takeIf { t.phase == Phase.ERROR && !running }
+            errorBox.visibility = if (err != null) View.VISIBLE else View.GONE
+            errorText.text = err ?: ""
+            hint.text = if (running) "Bot chạy tiếp khi đóng bảng" else "Mở đúng màn hình trong game rồi bấm ▶"
+            rows.forEach { it.update(t) }
+        }
+    }
+
+    private inner class ModeRow(private val mode: Mode) {
+        private val c = ctx
+        private val accent = Pal.mode(mode)
+        private val sub = c.text("", 12f, Pal.SUB).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val action = c.text("▶", 16f, Pal.BG, bold = true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Bắt đầu ${mode.title}"
+            background = c.ripple(c.round(accent, 999f))
+            setOnClickListener { ctl.start(mode) } // start() collapses the panel itself
+        }
+        private val liveStatus = c.text("", 13f, Pal.TEXT).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val elapsed = c.text("", 12.5f, Pal.SUB).apply { typeface = android.graphics.Typeface.MONOSPACE }
+        private val counters = c.hbox(8)
+        private val summary = c.text("", 11.5f, Pal.DIM).apply { maxLines = 2 }
+        private val detail: LinearLayout = c.vbox(gapDp = 10) {
+            setPadding(c.dpi(12), 0, c.dpi(12), c.dpi(12))
+            addView(c.hbox(8) {
+                addView(liveStatus, lp(0, WRAP, 1f))
+                addView(elapsed)
+            })
+            addView(counters)
+            addView(summary)
+            addView(c.hbox(8) {
+                addView(c.pill("■  Dừng", Pal.RED, Color.WHITE, sizeSp = 14f) { ctl.stop() }.apply {
+                    setPadding(c.dpi(14), c.dpi(10), c.dpi(14), c.dpi(10))
+                }, lp(0, WRAP, 1f))
+                addView(c.chip("⚙  Cài đặt") { collapseNow(false); ctl.openApp(mode) }, lp(WRAP, WRAP))
+            })
+        }
+        val view: LinearLayout = c.vbox {
+            addView(c.hbox(12) {
+                setPadding(c.dpi(10), c.dpi(10), c.dpi(10), c.dpi(10))
+                addView(c.iconBadge(mode, 40))
+                addView(c.vbox(gapDp = 3) {
+                    addView(c.text(mode.title, 15f, Pal.TEXT, bold = true))
+                    addView(sub)
+                }, lp(0, WRAP, 1f))
+                addView(action, lp(c.dpi(42), c.dpi(42)))
+            })
+            addView(detail)
+            isClickable = true
+            setOnClickListener { if (Live.get().mode != mode) ctl.start(mode) }
+        }
+        private var running = false
+        private var startedAt = 0L
+
+        fun update(t: Telemetry) {
+            running = t.mode == mode
+            startedAt = t.startedAt
+            view.background = if (running) c.round(Pal.CARD_HI, 18f, accent, 2f)
+            else c.ripple(c.round(Pal.CARD, 18f, Pal.LINE, 1f))
+            action.visibility = if (running) View.GONE else View.VISIBLE
+            detail.visibility = if (running) View.VISIBLE else View.GONE
+            sub.text = if (running) "Đang chạy" else t.statLine(mode) ?: mode.tagline
+            sub.setTextColor(if (running) accent else Pal.SUB)
+            if (!running) return
+            liveStatus.text = t.status
+            summary.text = t.summary(mode).takeIf { it.isNotBlank() && it != "Chưa chạy" }?.let { "Lần này: $it" } ?: ""
+            summary.visibility = if (summary.text.isEmpty()) View.GONE else View.VISIBLE
+            counters.removeAllViews()
+            t.counters(mode).forEach { (k, v) ->
+                counters.addView(c.vbox(gapDp = 2) {
+                    setPadding(c.dpi(10), c.dpi(8), c.dpi(10), c.dpi(8))
+                    background = c.round(Pal.BG2, 12f)
+                    addView(c.text("$v", 18f, accent, bold = true))
+                    addView(c.text(k, 11f, Pal.SUB))
+                }, lp(0, WRAP, 1f))
+            }
+            tick()
         }
 
-        private fun style(card: LinearLayout, btn: TextView, running: Boolean, accent: Int) {
-            card.background = ctx.round(if (running) Pal.CARD_HI else Pal.CARD, 18f, if (running) accent else Pal.LINE, if (running) 2f else 1f)
-            btn.text = if (running) "■  Dừng" else "▶  Bắt đầu"
-            btn.background = ctx.ripple(ctx.round(if (running) Pal.RED else accent, 999f))
+        fun tick() {
+            if (!running || startedAt <= 0L) return
+            val sec = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0)
+            elapsed.text = if (sec >= 3600) "⏱ %d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60) else "⏱ %02d:%02d".format(sec / 60, sec % 60)
         }
     }
 
@@ -529,13 +524,7 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
                 val bx = w - br - ctx.dp(1f); val by = height - br - ctx.dp(1f)
                 badgeBg.color = if (phase == Phase.ERROR) Pal.RED else Pal.BG
                 canvas.drawCircle(bx, by, br, badgeBg)
-                val label = when {
-                    phase == Phase.ERROR -> "!"
-                    mode == Mode.FARM -> "🌾"
-                    mode == Mode.INTEL -> "🛰️"
-                    mode == Mode.SIEGE -> "⚔️"
-                    else -> "🧩"
-                }
+                val label = if (phase == Phase.ERROR) "!" else mode.icon
                 badgeText.color = Color.WHITE
                 canvas.drawText(label, bx, by - (badgeText.descent() + badgeText.ascent()) / 2, badgeText)
             }
