@@ -93,6 +93,16 @@ class ScreenCaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        val (w, h) = realSize()
+        screenW = w; screenH = h
+        // Portrait game: capture at half of the short side (fast, and plenty for the vision).
+        capW = (screenW * CAPTURE_SHORT_SIDE / screenW.toFloat()).roundToInt() and 1.inv()
+        capH = (screenH * CAPTURE_SHORT_SIDE / screenW.toFloat()).roundToInt() and 1.inv()
+        Live.update { it.copy(serviceOn = true) }
+    }
+
+    /** Short and long side of the whole screen, px. */
+    private fun realSize(): Pair<Int, Int> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val rawW: Int
         val rawH: Int
@@ -104,12 +114,16 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm)
             rawW = dm.widthPixels; rawH = dm.heightPixels
         }
-        screenW = minOf(rawW, rawH)
-        screenH = maxOf(rawW, rawH)
-        // Portrait game: capture at half of the short side (fast, and plenty for the vision).
-        capW = (screenW * CAPTURE_SHORT_SIDE / screenW.toFloat()).roundToInt() and 1.inv()
-        capH = (screenH * CAPTURE_SHORT_SIDE / screenW.toFloat()).roundToInt() and 1.inv()
-        Live.update { it.copy(serviceOn = true) }
+        return minOf(rawW, rawH) to maxOf(rawW, rawH)
+    }
+
+    /** Samsung lets the user change the screen resolution any time: every coordinate would be wrong from then on. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (realSize() != screenW to screenH) {
+            Logbook.log("[Dịch vụ] Độ phân giải màn hình đã đổi — hãy bật lại bong bóng")
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -340,6 +354,8 @@ class ScreenCaptureService : Service() {
             if (pts.any { hitsBubble(it) }) { overlay?.moveBubbleAway(); delay(350L) }
             return checkTouch(AutoTouchService.instance?.drag(pts, moveMs, holdStartMs, holdEndMs) ?: false, "kéo")
         }
+
+        override suspend fun uncover() { overlay?.moveBubbleAway(); delay(350L) }
     }
 
     // ------------------------------------------------------------------ runner

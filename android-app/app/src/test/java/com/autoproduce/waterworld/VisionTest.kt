@@ -12,6 +12,7 @@ import com.autoproduce.waterworld.data.IntelSettings
 import com.autoproduce.waterworld.data.MergeSettings
 import com.autoproduce.waterworld.vision.CellKind
 import com.autoproduce.waterworld.vision.FarmScreen
+import com.autoproduce.waterworld.vision.IntelPin
 import com.autoproduce.waterworld.vision.IntelScreen
 import com.autoproduce.waterworld.vision.IntelVision
 import com.autoproduce.waterworld.vision.MergeVision
@@ -414,6 +415,60 @@ class IntelVisionTest {
 
         val rewardShifted = shiftVertical(Shots.frame("intel_reward.jpg"), 60)
         assertEquals(IntelScreen.REWARD, iv.classifyScreen(rewardShifted))
+    }
+
+    /** S25 FE's camera hole may push the top bar down by an amount we cannot measure without the phone. */
+    @Test fun s25_fe_intel_screens_survive_any_top_bar_shift() {
+        fun pushed(name: String, dyRef: Int): Frame {
+            val f = Shots.frame(name)
+            val px = f.px.copyOf()
+            val dy = (dyRef * f.s).toInt()
+            val end = (420f * f.s).toInt() // only the top bar moves; map, cards and bottom bar stay
+            for (y in end - 1 downTo dy) System.arraycopy(f.px, (y - dy) * f.width, px, y * f.width, f.width)
+            for (i in 0 until dy * f.width) px[i] = f.px[i % f.width]
+            return Frame(f.width, f.height, px, 9L)
+        }
+        val wrong = ArrayList<String>()
+        for (dy in 0..120 step 10) {
+            for ((name, want) in listOf(
+                "intel_map.jpg" to IntelScreen.INTEL_MAP,
+                "intel_world.jpg" to IntelScreen.WORLD_MAP,
+                "intel_reward.jpg" to IntelScreen.REWARD,
+                "intel_fleet_ready.jpg" to IntelScreen.FLEET_PICKER,
+                "intel_popup_flag.jpg" to IntelScreen.TARGET_POPUP,
+            )) {
+                val got = iv.classifyScreen(pushed(name, dy))
+                if (got != want) wrong += "$name +$dy: $got"
+            }
+            if (iv.scanPins(pushed("intel_map.jpg", dy)).size != iv.scanPins(Shots.frame("intel_map.jpg")).size) wrong += "pins +$dy"
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test fun intel_retries_a_mission_its_fleet_came_back_from_but_not_forever() {
+        val dev = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame = error("unused")
+            override suspend fun tap(p: PointF2, holdMs: Long) = true
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = false
+        }
+        var now = 0L
+        val bot = IntelBot(dev, iv, { IntelSettings() }, clock = { now })
+        // The measured centre jitters across what used to be a 40 px grid line.
+        fun pin(state: PinState, dx: Float = 0f) = listOf(IntelPin(PointF2(958f + dx, 1068f), PinRarity.GOLD, state, 200))
+        fun send() { bot.cooldowns[bot.pinKey(PointF2(958f, 1068f))] = now }
+        fun ready(p: List<IntelPin>): Int { bot.trackReturned(p); return bot.selectReadyPins(p, now, true).size }
+
+        send()
+        assertEquals("bright on the way there: not a second fleet", 0, ready(pin(PinState.READY, 4f)))
+        ready(pin(PinState.IN_PROGRESS))
+        assertEquals("one faded scan is the map fading in", 0, ready(pin(PinState.READY)))
+        for (round in 1..3) {
+            send(); now += 1000
+            repeat(3) { ready(pin(PinState.IN_PROGRESS, 4f)) }
+            assertEquals("round $round", if (round <= 2) 1 else 0, ready(pin(PinState.READY)))
+        }
+        now += 60_000
+        assertEquals("given up", 0, ready(pin(PinState.READY)))
     }
 
     @Test fun fleet_picker_tracks_j7_1920_and_tall_2400_heights() {

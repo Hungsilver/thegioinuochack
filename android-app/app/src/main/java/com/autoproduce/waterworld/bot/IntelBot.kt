@@ -32,7 +32,10 @@ class IntelBot(
     data class Stats(var dispatched: Int = 0, var claimed: Int = 0, var waited: Int = 0)
 
     val stats = Stats()
-    private val cooldowns = HashMap<Long, Long>() // quantized pin key -> timestamp
+    internal val cooldowns = HashMap<Long, Long>() // pin key -> dispatch time
+    private val knownPins = ArrayList<PointF2>()
+    private val marching = HashMap<Long, Int>() // pin key -> scans in a row it was seen in progress
+    private val returned = HashMap<Long, Int>() // pin key -> times the fleet came back without finishing it
     private val failCounts = HashMap<Long, Int>()
     private val totalFailCounts = HashMap<Long, Int>()
     private var pendingPinKey: Long? = null
@@ -210,6 +213,7 @@ class IntelBot(
                     val claimables = pins.filter { it.state == PinState.CLAIMABLE }
                     val inProgCount = pins.count { it.state == PinState.IN_PROGRESS }
                     val now = clock()
+                    trackReturned(pins)
                     val readyPins = selectReadyPins(pins, now, s.highRarityFirst)
                     Logbook.debug("[Intel] map pins total=${pins.size} claim=${claimables.size} ready=${readyPins.size} prog=$inProgCount")
 
@@ -245,7 +249,12 @@ class IntelBot(
                         } else {
                             pendingPinKey = key
                             dev.tap(pin.center)
-                            waitUntilScreen(mid.seq, 3500L) { isMissionTargetScreen(it) }
+                            waitUntilScreen(mid.seq, 1300L) { isMissionTargetScreen(it) } ?: run {
+                                // A tap while the map is still opening gets lost, so only the card is open by now.
+                                val g = dev.frame()
+                                if (vision.classifyScreen(g) == IntelScreen.INTEL_MAP) dev.tap(pin.center)
+                                waitUntilScreen(g.seq, 2500L) { isMissionTargetScreen(it) }
+                            }
                         }
                         Logbook.debug("[Intel] wait target result=${next != null}")
                         if (next != null) {
@@ -283,7 +292,7 @@ class IntelBot(
                                 waitAwayFrom(rf.seq, IntelScreen.REWARD, 1500L)
                                 delay(80L)
                             }
-                            cooldowns.remove(pinKey(target.center))
+                            pinKey(target.center).let { cooldowns.remove(it); marching.remove(it); returned.remove(it) }
                             stats.claimed++
                             Logbook.log("[Tình báo] Đã nhận thưởng #${stats.claimed}")
                             onStats(stats)
@@ -323,7 +332,7 @@ class IntelBot(
                 }
 
                 IntelScreen.UNKNOWN -> {
-                    unknownStreak++
+                    if (++unknownStreak == 5) dev.uncover()
                     val now = clock()
                     if (unknownSince == 0L) unknownSince = now
                     val waited = now - unknownSince
@@ -354,6 +363,28 @@ class IntelBot(
 
     private fun isMissionTargetScreen(s: IntelScreen): Boolean =
         s == IntelScreen.TARGET_POPUP || s == IntelScreen.CITY_SCOUT || s == IntelScreen.FLEET_PICKER || s == IntelScreen.REWARD
+
+    /** A mission that was running and is open again was not won: retry it at once, but only [MAX_RETURNS] times. */
+    internal fun trackReturned(pins: List<IntelPin>) {
+        for (pin in pins) {
+            val key = pinKey(pin.center)
+            if (key !in cooldowns) continue
+            when (pin.state) {
+                PinState.IN_PROGRESS -> marching[key] = (marching[key] ?: 0) + 1
+                PinState.CLAIMABLE -> marching.remove(key)
+                // One faded scan may just be the map fading in, and some missions stay bright all the way.
+                PinState.READY -> if ((marching.remove(key) ?: 0) >= 2) {
+                    cooldowns.remove(key)
+                    val n = (returned[key] ?: 0) + 1
+                    returned[key] = n
+                    if (n > MAX_RETURNS) {
+                        totalFailCounts[key] = 5
+                        Logbook.log("[Tình báo] Bỏ qua ${rarityLabel(pin)}: hạm đội về $n lần mà chưa xong")
+                    } else Logbook.log("[Tình báo] Hạm đội về mà ${rarityLabel(pin)} chưa xong — đánh lại")
+                }
+            }
+        }
+    }
 
     internal fun selectReadyPins(pins: List<IntelPin>, nowMs: Long, highRarityFirst: Boolean): List<IntelPin> {
         val list = pins.filter { pin ->
@@ -451,10 +482,12 @@ class IntelBot(
         return null
     }
 
-    private fun pinKey(p: PointF2): Long {
-        val qx = (p.x / 40f).toInt().toLong()
-        val qy = (p.y / 40f).toInt().toLong()
-        return (qx shl 16) xor qy
+    /** Same pin = within 45 px: its measured centre shifts a little between scans. */
+    internal fun pinKey(p: PointF2): Long {
+        val i = knownPins.indexOfFirst { it.dist(p) < 45f }
+        if (i >= 0) return i.toLong()
+        knownPins.add(p)
+        return knownPins.lastIndex.toLong()
     }
 
     private fun rarityLabel(p: IntelPin): String = when (p.rarity) {
@@ -465,6 +498,7 @@ class IntelBot(
 
     companion object {
         private const val DISPATCH_COOLDOWN_MS = 45_000L
+        private const val MAX_RETURNS = 2
         private const val MARCH_POLL_MS = 700L
         private const val MAX_INTEL_POLLS = 180
         private const val MAX_WORLD_WAIT_SEC = 120

@@ -1,12 +1,23 @@
 package com.autoproduce.waterworld
 
+import com.autoproduce.waterworld.bot.Device
+import com.autoproduce.waterworld.bot.MergeBot
+import com.autoproduce.waterworld.core.Frame
+import com.autoproduce.waterworld.core.PointF2
+import com.autoproduce.waterworld.core.RectI
+import com.autoproduce.waterworld.data.MergeSettings
 import com.autoproduce.waterworld.data.Mode
+import com.autoproduce.waterworld.vision.CellKind
+import com.autoproduce.waterworld.vision.MergeVision
 import com.autoproduce.waterworld.vision.IntelScreen
 import com.autoproduce.waterworld.vision.IntelVision
 import com.autoproduce.waterworld.vision.OrderKind
 import com.autoproduce.waterworld.vision.SiegeScreen
 import com.autoproduce.waterworld.vision.SiegeVision
 import com.autoproduce.waterworld.vision.WorldFleet
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -60,6 +71,86 @@ class J7ScreenTest {
     @Test fun intel_map_empty_classified_on_j7_1920() {
         assertEquals(IntelScreen.INTEL_MAP, iv.classifyScreen(Shots.frame("j7_intel_map_empty.jpg")))
         assertNull(Mode.INTEL.unsupportedReason(1920))
+    }
+
+    @Test fun merge_board_is_read_in_place() {
+        val f = Shots.frame("j7_merge_board.jpg")
+        val mv = MergeVision()
+        val fit = mv.fitBoard(f)
+        assertTrue("fit=$fit", fit.ok && abs(fit.dy + 210f) < 10f)
+        assertTrue(mv.bottomBarOk(f))
+        val board = mv.classifyBoard(f, fit)
+        assertEquals(4, MergeBot.count(board, CellKind.GENERATOR))
+        assertEquals(7, MergeBot.count(board, CellKind.COBWEB))
+        assertEquals(CellKind.ITEM, board[4][0].kind) // next to the 18+ badge
+        assertEquals(CellKind.EMPTY, board[3][0].kind) // under it
+        assertEquals(3, mv.energyDigits(f))
+        assertTrue(mv.readyOrders(f, fit).isEmpty()) // ticks only, no "Đáp Ứng"
+        assertNull(mv.energyPopupClose(f))
+        val feed = MergeBot(object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long) = f
+            override suspend fun tap(p: PointF2, holdMs: Long) = true
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = true
+        }, mv, { MergeSettings() }).plan(board, true)
+        val pairs = feed.map { setOf(it.a.r to it.a.c, it.b.r to it.b.c) }
+        assertTrue("$pairs", pairs.any { p -> p.all { it in setOf(4 to 0, 4 to 1, 4 to 2, 5 to 1) } }) // four water glasses
+    }
+
+    @Test fun merge_popup_close_is_found_near_the_top() {
+        val f = Shots.frame("j7_merge_popup.jpg")
+        val x = MergeVision().energyPopupClose(f)
+        assertTrue("x=$x", x != null && abs(x.x - 996f) < 12f && abs(x.y - 260f) < 25f)
+    }
+
+    /** The green ring of our own bubble used to pass for a "Đáp Ứng" button. */
+    @Test fun own_bubble_is_not_an_order_button() {
+        val mv = MergeVision()
+        val f = Shots.frame("j7_merge_bubble_on_order.jpg").apply { maskRef = RectI(905, 155, 1066, 325) }
+        val fit = mv.fitBoard(f)
+        assertTrue(fit.ok)
+        assertEquals(emptyList<Any>(), mv.readyOrders(f, fit))
+    }
+
+    /** Docked top right, the bubble sits exactly on the close button of a popup on this screen. */
+    @Test fun bubble_steps_aside_when_it_hides_the_close_button() {
+        val board = Shots.frame("j7_merge_board.jpg")
+        val popup = Shots.frame("j7_merge_item_info.jpg")
+        var aside = false
+        val taps = ArrayList<PointF2>()
+        var seq = 1L
+        val phone = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame {
+                delay(10)
+                val f = if (taps.isNotEmpty()) board else popup
+                return Frame(f.width, f.height, f.px, ++seq).apply { maskRef = if (aside) RectI(14, 146, 190, 330) else RectI(890, 146, 1070, 330) }
+            }
+            override suspend fun tap(p: PointF2, holdMs: Long): Boolean { taps.add(p); return true }
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = true
+            override suspend fun uncover() { aside = true }
+        }
+        runBlocking { withTimeoutOrNull(4000) { MergeBot(phone, MergeVision(), { MergeSettings(deliverOrders = false) }).run({}, {}, {}) } }
+        assertTrue("aside=$aside taps=$taps", aside && taps.isNotEmpty() && abs(taps[0].x - 996f) < 12f)
+    }
+
+    /** Taken for the out-of-energy popup or not: a popup that is still opening must be closed once it is there. */
+    @Test fun popup_that_opens_slowly_is_closed_under_our_bubble() {
+        val board = Shots.frame("j7_merge_board.jpg")
+        val opening = Frame(540, 960, IntArray(540 * 960) { 0xFF202040.toInt() }, 1)
+        val popup = Shots.frame("j7_merge_item_info.jpg")
+        val t0 = System.currentTimeMillis()
+        val taps = ArrayList<PointF2>()
+        var seq = 1L
+        val phone = object : Device {
+            override suspend fun frame(afterSeq: Long, timeoutMs: Long): Frame {
+                delay(10)
+                val f = if (taps.isNotEmpty()) board else if (System.currentTimeMillis() - t0 < 700) opening else popup
+                return Frame(f.width, f.height, f.px, ++seq).apply { maskRef = RectI(14, 146, 190, 330) }
+            }
+            override suspend fun tap(p: PointF2, holdMs: Long): Boolean { taps.add(p); return true }
+            override suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long, holdEndMs: Long) = true
+        }
+        runBlocking { withTimeoutOrNull(4000) { MergeBot(phone, MergeVision(), { MergeSettings(deliverOrders = false) }).run({}, {}, {}) } }
+        assertTrue("taps=$taps", taps.isNotEmpty() && abs(taps[0].x - 996f) < 12f && abs(taps[0].y - 260f) < 25f)
     }
 
     @Test fun untested_screen_heights_are_refused() {

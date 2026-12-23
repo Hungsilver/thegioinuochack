@@ -55,8 +55,7 @@ class IntelVision {
     }
 
     fun isReward(f: Frame): Boolean {
-        val bannerOk = hasRewardBannerAt(f, 175f)
-            || hasRewardBannerAt(f, 235f)
+        val bannerOk = TOP_SHIFTS.any { hasRewardBannerAt(f, 175f + it) }
             || hasRewardBannerAt(f, f.yc(175f).coerceAtLeast(80f))
         if (!bannerOk) return false
         val darkBg = f.frac(180f, f.yb(1200), 900f, f.yb(1700), 18f) { r, g, b ->
@@ -102,11 +101,10 @@ class IntelVision {
     }
 
     fun isWorldMap(f: Frame): Boolean {
-        val topBar = max(
-            f.frac(80f, 15f, 220f, 65f, 8f) { r, g, b -> b > 70 && r < 45 && g < 45 },
-            f.frac(80f, 75f, 220f, 135f, 8f) { r, g, b -> b > 70 && r < 45 && g < 45 },
-        )
-        if (topBar < 0.25f) return false
+        val topBar = TOP_SHIFTS.any {
+            f.frac(80f, 15f + it, 220f, 65f + it, 8f) { r, g, b -> b > 70 && r < 45 && g < 45 } >= 0.25f
+        }
+        if (!topBar) return false
         val bottomNav = f.frac(430f, f.yb(2220), 650f, f.yb(2290), 10f) { r, g, b ->
             Rgb(r, g, b).near(WORLD_NAV_BG, 28)
         }
@@ -497,6 +495,8 @@ class IntelVision {
     }
 
     companion object {
+        // A camera hole pushes the game's top bar down by its height, which differs per phone.
+        private val TOP_SHIFTS = floatArrayOf(0f, 20f, 40f, 60f, 80f, 100f, 120f)
         private val WORLD_NAV_BG = Rgb(210, 209, 243)
         private val FLEET_ROW_YS = floatArrayOf(650f, 970f, 1290f)
         private val WORLD_FLEET_XS = floatArrayOf(10f, 152f, 294f)

@@ -218,7 +218,7 @@ class FarmBot(
             when (vision.screen(f)) {
                 FarmScreen.BASE, FarmScreen.FARM_SEEDS, FarmScreen.FARM_SICKLE, FarmScreen.FARM_OTHER -> return f
                 FarmScreen.WORLD -> throw StopBot("Đang ở Bản đồ Thế giới — hãy mở Nông trại rồi chạy lại")
-                FarmScreen.UNKNOWN -> {}
+                FarmScreen.UNKNOWN -> if (it == 3) dev.uncover()
             }
             delay(500L)
             f = dev.frame(f.seq, 800L)
@@ -271,7 +271,7 @@ class FarmBot(
 
     /** Bring the farm to the calibrated spot so every plot is on screen and clear of the HUD. */
     private suspend fun center(f: Frame, fit: FarmFit): Pair<Frame, FarmFit> {
-        val off = FarmVision.homeAnchor(fit.scale) - fit.anchor
+        val off = FarmVision.homeAnchor(f, fit.scale) - fit.anchor
         if (abs(off.x) < 160f && abs(off.y) < 220f) return f to fit
         status("Căn giữa Nông trại…")
         pan(off)
@@ -282,7 +282,7 @@ class FarmBot(
 
     /** Zero-inertia camera pan: content moves by [d] (reference px). Starts mid-screen, clear of the HUD. */
     private suspend fun pan(d: PointF2) {
-        val from = PointF2(540f - d.x / 2, 1100f - d.y / 2)
+        val from = PointF2(540f - d.x / 2, dev.frame().yc(1100f) - d.y / 2)
         dev.drag(listOf(from, from + d), moveMs = (d.dist(PointF2(0f, 0f)) * 1.1f).toLong().coerceIn(350L, 1200L), holdStartMs = 60L, holdEndMs = 300L)
         delay(450L)
     }

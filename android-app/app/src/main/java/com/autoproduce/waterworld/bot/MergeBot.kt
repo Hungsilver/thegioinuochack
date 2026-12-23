@@ -37,11 +37,17 @@ class MergeBot(
     val stats = Stats()
     private val badDirected = HashSet<Key>()
     private val badUndirected = HashSet<Key>()
-    private val ignoredOrders = HashSet<Long>()
+    private val ignoredOrders = HashSet<Int>()
     private var fitHint: Float? = null
     private var genRobin = 0
     private var diamonds: BooleanArray? = null
     private var lastTouchAt = 0L
+    /** The game already showed the result of the last touch, so nothing (a popup) can still be on its way. */
+    private var settled = true
+    private val fails = HashMap<Key, Int>()
+    private var strayPopups = 0
+    /** The energy counter was seen dropping right after a tap, so it can be read on this screen. */
+    private var counterWorks = false
 
     /**
      * Runs until the action budget is used up, the board is stuck, or (with energy-wait off) energy
@@ -63,15 +69,16 @@ class MergeBot(
 
             // 1 ---------------------------------------------------------- deliver orders
             if (s.deliverOrders) {
-                val ord = vision.readyOrders(f, fit).firstOrNull { it.sig !in ignoredOrders }
+                val ready = vision.readyOrders(f, fit)
+                val ord = ready.firstOrNull { it.slot !in ignoredOrders }
                 if (ord != null) {
                     status("Giao đơn #${ord.slot + 1}…")
                     if (!guardedTap(ord.at) { _, _ -> true }) { f = dev.frame(); continue }
-                    delay(650L)
+                    pause(ORDER_MS) // the other customers move up: what is under the old spot changes
                     val g = dev.frame()
                     val gFit = screenFit(g)
-                    if (gFit != null && vision.readyOrders(g, gFit).any { it.sig == ord.sig }) {
-                        ignoredOrders.add(ord.sig)
+                    if (gFit != null && vision.readyOrders(g, gFit).size >= ready.size) {
+                        ignoredOrders.add(ord.slot)
                     } else {
                         stats.orders++
                         ignoredOrders.clear()
@@ -85,6 +92,7 @@ class MergeBot(
             }
 
             val board = vision.classifyBoard(f, fit)
+            val bar = vision.barLevel(f)
             val empty = count(board, CellKind.EMPTY)
 
             // 2 ---------------------------------------------------------- merges
@@ -102,29 +110,32 @@ class MergeBot(
                         abs(gFit.dy - fit.dy) <= 6f && vision.cellKind(g, gFit, m.a.r, m.a.c) == m.a.kind && vision.cellKind(g, gFit, m.b.r, m.b.c) == m.b.kind
                     }
                     if (!ok) break
-                    dev.drag(listOf(a, b), s.speed.swipeMs)
-                    lastTouchAt = clock()
+                    // Without the hold the game first sees the finger further along and grabs what lies on the way.
+                    dev.drag(listOf(a, b), s.speed.swipeMs, holdStartMs = s.speed.swipeMs / 2)
+                    touched()
                     dragged.add(m)
+                    settled = true // a swipe spends no energy, so it cannot open the shop
                 }
                 if (dragged.isEmpty()) { f = dev.frame(); continue } // aborted by the safety check: nothing to judge
-                val seq = f.seq
-                waitUntil(seq, 500L) { g -> dragged.all { vision.cellKind(g, fit, it.a.r, it.a.c) == CellKind.EMPTY } }
-                delay(70L)
+                // A refused item slides back to its cell, so judge only after the drop has played out.
+                pause(MERGE_SHOW_MS)
                 val g = dev.frame()
                 val gFit = screenFit(g)
                 if (gFit == null) { f = g; continue }
-                val after = vision.classifyBoard(g, gFit)
                 for (m in dragged) {
                     stats.actions++
-                    if (after[m.a.r][m.a.c].kind == CellKind.EMPTY) {
+                    val key = if (m.web) Key(m.a.hash, m.b.hash) else Key(min(m.a.hash, m.b.hash), max(m.a.hash, m.b.hash))
+                    if (vision.cellKind(g, gFit, m.a.r, m.a.c) == CellKind.EMPTY) {
                         stats.merges++
                         if (m.web) stats.webs++
                         failedSingles = 0
                         ignoredOrders.clear()
-                    } else if (dragged.size == 1) {
-                        if (m.web) badDirected.add(Key(m.a.hash, m.b.hash))
-                        else badUndirected.add(Key(min(m.a.hash, m.b.hash), max(m.a.hash, m.b.hash)))
-                        failedSingles++
+                    } else {
+                        // In a batch another swipe may be to blame: give the pair another chance.
+                        val n = (fails[key] ?: 0) + 1
+                        fails[key] = n
+                        if (dragged.size == 1 || n >= 3) (if (m.web) badDirected else badUndirected).add(key)
+                        if (dragged.size == 1) failedSingles++
                     }
                 }
                 onStats(stats)
@@ -160,27 +171,43 @@ class MergeBot(
             )
             status("Sinh đồ ×$burst • trống $empty")
             val isGen: (Frame, BoardFit) -> Boolean = { g, gFit -> abs(gFit.dy - fit.dy) <= 6f && vision.cellKind(g, gFit, gen.r, gen.c) == CellKind.GENERATOR }
-            if (!gen.selected && !guardedTap(gp, isGen)) { f = dev.frame(); continue }
-            // Every tap waits for a screenshot taken after the previous one settled: when energy runs
-            // out the game opens a shop popup whose paid buttons lie over the board, so no blind taps.
+            if (!gen.selected) {
+                if (!guardedTap(gp, isGen)) { f = dev.frame(); continue }
+                afterTouch(SETTLE_MS) { g -> vision.barLevel(g) >= bar - BAR_TOL && vision.classifyCell(g, fit, gen.r, gen.c, false).selected }
+            }
+            // When energy runs out the game opens a shop popup whose paid buttons lie over the board, so no blind
+            // taps: the next one waits until the energy counter shows this one was paid for, or for SETTLE_MS.
+            // Only a counter this run has seen working, showing 10 or more, allows a quick series.
+            var paid = 0
+            var unseen = 0 // quick taps: some of their items are still flying when the board is read below
+            var quick = -1 // taps left in the quick series, -1 = not in one
             for (t in 0 until burst) {
-                if (!coroutineContext.isActive) break
+                if (!coroutineContext.isActive || quick == 0) break
+                val now = dev.frame()
+                if (quick < 0 && counterWorks && settled) {
+                    val digits = vision.energyDigits(now)
+                    if (digits >= 2) quick = if (digits == 2) QUICK_TAPS else burst
+                }
+                val before = vision.energySig(now)
                 if (!guardedTap(gp, isGen)) break
                 stats.actions++
+                if (quick > 0) { quick--; unseen++; settled = true; continue }
+                afterTouch(SETTLE_MS) { g -> vision.barLevel(g) >= bar - BAR_TOL && MergeVision.digitsChanged(before, vision.energySig(g)) }
+                if (settled) { paid++; counterWorks = true }
             }
-            delay(160L)
+            pause(SPAWN_SHOW_MS)
             val g = dev.frame()
             val gFit = screenFit(g)
             if (gFit != null) {
-                val newEmpty = count(vision.classifyBoard(g, gFit), CellKind.EMPTY)
-                if (newEmpty >= empty) {
+                val spawned = max(paid, empty - emptyCells(g, gFit))
+                if (spawned <= 0) {
                     if (++noSpawnStreak >= max(2, gens.size)) {
                         // Out of energy without the popup (or every generator recharging).
                         if (!energyWait(status, waiting, "Máy tạo đồ đang hồi / hết thể lực")) break
                         noSpawnStreak = 0
                     }
                 } else {
-                    stats.spawns += empty - newEmpty
+                    stats.spawns += max(spawned, paid + unseen)
                     noSpawnStreak = 0
                 }
                 onStats(stats)
@@ -191,26 +218,29 @@ class MergeBot(
 
     // ------------------------------------------------------------------ planning
 
-    /** Best cobweb feed if any, otherwise a batch of disjoint identical-item pairs. */
+    /** One batch of disjoint pairs: cobweb feeds first (they free crates), then identical items. */
     fun plan(board: Array<Array<Cell>>, protectChecked: Boolean): List<Pair2> {
-        val items = cells(board, CellKind.ITEM)
+        val allItems = cells(board, CellKind.ITEM)
         val webs = cells(board, CellKind.COBWEB)
         val empty = count(board, CellKind.EMPTY)
 
-        var bestWeb: Pair2? = null
-        var bestWebScore = -Float.MAX_VALUE
-        for (it in items) for (w in webs) {
+        class Feed(val score: Float, val pair: Pair2)
+        val feeds = ArrayList<Feed>()
+        for (it in allItems) for (w in webs) {
             if (Key(it.hash, w.hash) in badDirected) continue
             val (iou, mad, cd) = vision.compare(it, w)
             if (iou >= 0.66f && mad <= 26f && cd <= 15f) {
-                val score = crates(board, w.r, w.c) * 30f + iou * 50f - mad - cd * 0.5f - (if (it.hasCheck) 35f else 0f)
-                if (score > bestWebScore) { bestWebScore = score; bestWeb = Pair2(true, it, w) }
+                feeds.add(Feed(crates(board, w.r, w.c) * 30f + iou * 50f - mad - cd * 0.5f - (if (it.hasCheck) 35f else 0f), Pair2(true, it, w)))
             }
         }
-        if (bestWeb != null) return listOf(bestWeb)
+        val out = ArrayList<Pair2>()
+        for (x in feeds.sortedByDescending { it.score }) {
+            if (out.none { it.a === x.pair.a || it.b === x.pair.b }) out.add(x.pair)
+        }
+        val items = allItems.filter { i -> out.none { it.a === i } }
 
         val n = items.size
-        if (n < 2) return emptyList()
+        if (n < 2) return out
         val adj = Array(n) { ArrayList<Int>() }
         class Rec(val score: Float, val i: Int, val j: Int)
         val recs = ArrayList<Rec>()
@@ -221,7 +251,7 @@ class MergeBot(
             adj[i].add(j); adj[j].add(i)
             recs.add(Rec(score, i, j))
         }
-        if (recs.isEmpty()) return emptyList()
+        if (recs.isEmpty()) return out
 
         // Groups of identical items; a group containing an order item (green check) keeps one copy.
         val gid = IntArray(n) { -1 }
@@ -240,7 +270,6 @@ class MergeBot(
         }
         val left = size.toIntArray()
         val used = BooleanArray(n)
-        val out = ArrayList<Pair2>()
         for (r in recs.sortedByDescending { it.score - if (chk[gid[it.i]]) 10f else 0f }) {
             if (used[r.i] || used[r.j]) continue
             val g = gid[r.i]
@@ -278,9 +307,10 @@ class MergeBot(
         var seq = f.seq
         repeat(8) {
             delay(400L)
+            if (it == 2) dev.uncover()
             val g = dev.frame(seq, 800L)
             seq = g.seq
-            if (screenFit(g) != null) return g
+            if (screenFit(g) != null || vision.energyPopupClose(g) != null) return g // a popup may only now be fully open
         }
         return null
     }
@@ -290,14 +320,20 @@ class MergeBot(
         delay(500L) // let the popup finish its opening animation, then confirm the X is where we saw it
         val x = vision.energyPopupClose(dev.frame()) ?: return false
         if (x.dist(x0) > 30f) return false
-        Logbook.log("[Hợp nhất] Hết thể lực — đóng bảng mua bằng nút ✕ (không mua)")
         dev.tap(x)
-        lastTouchAt = clock()
+        touched()
         delay(900L)
         val after = dev.frame()
         if (vision.energyPopupClose(after) != null || screenFit(after) == null) {
             throw StopBot("Không đóng được bảng Mua Thể Lực — bot dừng, hãy tự đóng")
         }
+        if (vision.energyDigits(after) >= 2) {
+            // Same looks, other popup (item info…): there is energy left, so just play on.
+            if (++strayPopups > 5) throw StopBot("Bảng lạ hiện liên tục — bot dừng để an toàn")
+            Logbook.log("[Hợp nhất] Đóng bảng che bàn bằng nút ✕")
+            return true
+        }
+        Logbook.log("[Hợp nhất] Hết thể lực — đóng bảng mua bằng nút ✕ (không mua)")
         if (!energyWait(status, waiting, "Hết thể lực")) throw StopBot("Hết thể lực — đã dừng (bật \"Chờ hồi thể lực\" để tự chạy tiếp)")
         return true
     }
@@ -306,12 +342,18 @@ class MergeBot(
         val s = settings()
         if (!s.waitForEnergy) return false
         val until = clock() + s.energyWaitMin * 60_000L
+        val outOfEnergy = vision.energyDigits(dev.frame()) < 2
         waiting(true)
         try {
             while (coroutineContext.isActive && clock() < until) {
                 val left = (until - clock()) / 1000
                 status("$why • chạy lại sau ${left / 60}:${"%02d".format(left % 60)}")
                 delay(1000L)
+                // Bought or collected in the meantime: no reason to sit out the rest.
+                if (outOfEnergy) {
+                    val g = dev.frame()
+                    if (screenFit(g) != null && vision.energyDigits(g) >= 2) { Logbook.log("[Hợp nhất] Đã có thể lực — chạy tiếp"); return true }
+                }
             }
         } finally { waiting(false) }
         Logbook.log("[Hợp nhất] Hết thời gian chờ — chạy tiếp")
@@ -338,20 +380,43 @@ class MergeBot(
         return inBoard || inOrders
     }
 
+    private fun touched() { lastTouchAt = clock(); settled = false }
+
+    /** Lets [ms] pass since the last touch. */
+    private suspend fun pause(ms: Long) {
+        val left = lastTouchAt + ms - clock()
+        if (left > 0) delay(left)
+    }
+
     /**
-     * Waits until at least [gapMs] (and [SETTLE_MS]) passed since the last touch, takes a frame
-     * captured after that, and returns true only if it shows the untouched board (no popup, same
-     * diamonds) and [check] holds.
+     * Watches the screen after a touch until [shown] sees its result, at most [maxMs]. [shown] must only accept
+     * the untouched, undimmed board: it is what allows the next touch before [SETTLE_MS].
+     */
+    private suspend fun afterTouch(maxMs: Long, shown: (Frame) -> Boolean): Frame {
+        var g = dev.frame()
+        while (true) {
+            if (shown(g)) { settled = true; return g }
+            val left = lastTouchAt + maxMs - clock()
+            if (left <= 0) return g
+            g = dev.frame(g.seq, left)
+        }
+    }
+
+    /**
+     * Waits [gapMs] since the last touch, and [SETTLE_MS] if its result never showed, then returns true only if the
+     * newest frame shows the untouched board (no popup, same diamonds) and [check] holds.
      */
     private suspend fun verified(gapMs: Long, check: (Frame, BoardFit) -> Boolean): Boolean {
-        val wait = lastTouchAt + max(gapMs, SETTLE_MS) - clock()
-        if (wait > 0) delay(wait)
-        val stale = dev.frame()
-        val g = dev.frame(stale.seq, 120L) // newest frame (a static screen produces none: then stale is current)
-        val gFit = screenFit(g) ?: return false
-        if (vision.energyPopupClose(g) != null) return false
-        checkDiamonds(g)
-        return check(g, gFit)
+        pause(if (settled) gapMs else max(gapMs, SETTLE_MS))
+        var g = dev.frame()
+        repeat(4) {
+            val gFit = screenFit(g) ?: return false
+            if (vision.energyPopupClose(g) != null) return false
+            checkDiamonds(g)
+            if (check(g, gFit)) return true
+            g = dev.frame(g.seq, 60L) // an item flying past may cover the cell for a moment
+        }
+        return false
     }
 
     private suspend fun guardedTap(p: PointF2, check: (Frame, BoardFit) -> Boolean): Boolean {
@@ -359,7 +424,7 @@ class MergeBot(
         if (!allowed(fit, p)) throw StopBot("Chặn chạm ngoài bàn Hợp nhất (${p.x.toInt()},${p.y.toInt()})")
         if (!verified(settings().speed.tapGapMs, check)) return false
         dev.tap(p, 20L)
-        lastTouchAt = clock()
+        touched()
         return true
     }
 
@@ -373,21 +438,22 @@ class MergeBot(
         }
     }
 
-    private suspend fun waitUntil(afterSeq: Long, timeoutMs: Long, ok: (Frame) -> Boolean) {
-        val end = clock() + timeoutMs
-        var seq = afterSeq
-        while (clock() < end) {
-            val g = dev.frame(seq, 250L)
-            if (g.seq != seq && ok(g)) return
-            seq = g.seq
-        }
-    }
+    private fun emptyCells(f: Frame, fit: BoardFit): Int =
+        (0 until MergeVision.ROWS).sumOf { r -> (0 until MergeVision.COLS).count { c -> vision.cellKind(f, fit, r, c) == CellKind.EMPTY } }
 
     companion object {
         fun cells(board: Array<Array<Cell>>, kind: CellKind): List<Cell> = board.flatMap { row -> row.filter { it.kind == kind } }
         fun count(board: Array<Array<Cell>>, kind: CellKind): Int = board.sumOf { row -> row.count { it.kind == kind } }
-        /** Minimum time between a touch and the next look: popups need this long to appear. */
+        /** A touch that showed no result by now showed a popup instead, or did nothing. */
         private const val SETTLE_MS = 380L
+        // Measured on the live game: a drop plays out in ~200 ms, a spawned item lands in ~330 ms.
+        private const val MERGE_SHOW_MS = 220L
+        private const val SPAWN_SHOW_MS = 330L
+        /** Taps in a row while the counter shows 10–99 (a tap costs 1; read again after each series). */
+        private const val QUICK_TAPS = 5
+        private const val ORDER_MS = 700L
+        /** Capture noise of [MergeVision.barLevel] (sum of six channels) is under 6; a starting popup is far above. */
+        private const val BAR_TOL = 15
         /** rawDistance of identical items measured 7.6–16.6, different items ≥ 23.8 (live board, Dec 2026). */
         private const val RAW_SAME = 18f
 

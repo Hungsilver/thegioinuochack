@@ -25,6 +25,7 @@ class AutoTouchService : AccessibilityService() {
         instance = this
         Logbook.log("[Trợ năng] Đã kết nối")
         listeners.forEach { it(true) }
+        Updates.onReplaced(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}

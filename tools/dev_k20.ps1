@@ -10,7 +10,7 @@ $ErrorActionPreference = "Continue"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $AndroidDir = Join-Path $RepoRoot "android-app"
 $ApkPath = Join-Path $AndroidDir "app\build\outputs\apk\debug\app-debug.apk"
-$DevPkg = "com.autoproduce.waterworld.debug"
+$DevPkg = "com.autoproduce.waterworld"
 $MainActivity = "$DevPkg/com.autoproduce.waterworld.MainActivity"
 $DevAccService = "$DevPkg/com.autoproduce.waterworld.AutoTouchService"
 
@@ -83,7 +83,7 @@ function Grant-DevPermissions {
         $putAcc = Try-AdbShell $DevSerial @("settings", "put", "secure", "enabled_accessibility_services", $joined)
         $putEn = Try-AdbShell $DevSerial @("settings", "put", "secure", "accessibility_enabled", "1")
         if ($putAcc.Code -ne 0 -or $putEn.Code -ne 0) {
-            $notes += "MIUI chan bat Tro nang tu dong qua ADB -> Vao Cai dat > Tro nang > Ung dung da tai xuong > bat 'TGN Auto DEV' 1 lan la xong."
+            $notes += "MIUI chan bat Tro nang tu dong qua ADB -> Vao Cai dat > Tro nang > Ung dung da tai xuong > bat 'TGN Auto' 1 lan la xong."
         }
     } else {
         $notes += "Khong doc duoc enabled_accessibility_services."
@@ -145,8 +145,7 @@ function Deploy-DevBuild {
 
 function Get-SourceSnapshot {
     $roots = @(
-        (Join-Path $AndroidDir "app\src\main"),
-        (Join-Path $AndroidDir "app\src\debug")
+        (Join-Path $AndroidDir "app\src\main")
     )
     $map = @{}
     foreach ($r in $roots) {
@@ -187,7 +186,7 @@ if (-not $SkipInitial) {
 }
 
 Write-Host ""
-Write-Host "[WATCH] Dang theo doi thay doi trong app/src/main, app/src/debug, app/build.gradle.kts (Ctrl+C de dung)..." -ForegroundColor Magenta
+Write-Host "[WATCH] Dang theo doi thay doi trong app/src/main, app/build.gradle.kts (Ctrl+C de dung)..." -ForegroundColor Magenta
 $prevSnap = Get-SourceSnapshot
 while ($true) {
     Start-Sleep -Milliseconds 400

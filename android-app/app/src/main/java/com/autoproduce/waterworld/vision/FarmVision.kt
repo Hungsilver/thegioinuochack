@@ -229,8 +229,9 @@ class FarmVision(anchorW: Int, anchorH: Int, anchorPx: IntArray) {
 
         private val SCALES = floatArrayOf(0.60f, 0.65f, 0.72f, 0.80f, 0.90f, 1.00f)
 
-        fun homeAnchor(scale: Float): PointF2 =
-            if (scale <= 0.75f) PointF2(760f, 1100f) else PointF2(736f, 1300f)
+        /** Bottom-anchored: the lowest plot must stay above the drawer on a short screen. */
+        fun homeAnchor(f: Frame, scale: Float): PointF2 =
+            if (scale <= 0.75f) PointF2(760f, f.yb(1100)) else PointF2(736f, f.yb(1300))
 
         private val BASE_NAV = Rgb(143, 143, 194)
         private val SEED_XS = floatArrayOf(108f, 280f, 450f, 620f, 792f, 963f)

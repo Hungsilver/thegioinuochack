@@ -32,10 +32,14 @@ object Seeds {
     val PLOTS = listOf("0,0", "0,1", "1,0", "1,1", "2,0", "2,1", "3,0", "3,1", "4,0", "4,1")
 }
 
+/**
+ * Pauses after a swipe / a tap. The live game (Dec 2026) ignores a swipe that starts within ~150 ms of the last
+ * drop, so [interSwipeMs] must stay above that.
+ */
 enum class MergeSpeed(val label: String, val swipeMs: Long, val interSwipeMs: Long, val tapGapMs: Long, val maxBurst: Int) {
-    NORMAL("Thường", 160L, 110L, 180L, 3),
-    FAST("Nhanh", 125L, 80L, 120L, 6),
-    TURBO("Turbo", 105L, 65L, 90L, 8),
+    NORMAL("Thường", 140L, 320L, 250L, 6),
+    FAST("Nhanh", 110L, 260L, 150L, 9),
+    TURBO("Turbo", 90L, 175L, 90L, 12),
     ;
 
     fun next(): MergeSpeed = values()[(ordinal + 1) % values().size]

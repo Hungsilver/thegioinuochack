@@ -298,7 +298,7 @@ class SiegeBot(
                 SiegeScreen.UNKNOWN -> {
                     // A system popup (e.g. low battery) or a game banner can cover the map for a while:
                     // wait instead of giving up after a few frames.
-                    unknownStreak++
+                    if (++unknownStreak == 5) dev.uncover()
                     val now = clock()
                     if (unknownSince == 0L) unknownSince = now
                     val waited = now - unknownSince

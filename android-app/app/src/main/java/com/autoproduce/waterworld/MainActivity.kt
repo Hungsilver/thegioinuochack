@@ -66,9 +66,17 @@ class MainActivity : AppCompatActivity() {
     private var activeMode: Mode? = null
     private var renderLive: ((Telemetry) -> Unit)? = null
     private var renderLog: ((List<String>) -> Unit)? = null
+    private var renderUpdate: ((UpdateState) -> Unit)? = null
+    private var forcedShown = false
 
     private val onLive: (Telemetry) -> Unit = { t -> runOnUiThread { renderLive?.invoke(t) } }
     private val onLog: (List<String>) -> Unit = { l -> runOnUiThread { renderLog?.invoke(l) } }
+    private val onUpdate: (UpdateState) -> Unit = { u ->
+        runOnUiThread {
+            renderUpdate?.invoke(u)
+            if (u.step == UpdateStep.READY && u.info?.forceUpdate == true && Updates.visible && !forcedShown) { forcedShown = true; showChangelog(u.info) }
+        }
+    }
     private val onTouchSvc: (Boolean) -> Unit = { runOnUiThread { refreshPermissionsScreen() } }
 
     private val backCallback = object : OnBackPressedCallback(false) {
@@ -117,7 +125,8 @@ class MainActivity : AppCompatActivity() {
         Live.listen(onLive)
         Logbook.listen(onLog)
         AutoTouchService.listen(onTouchSvc)
-        if (SettingsStore.get(this).autoCheckUpdates) checkUpdate(manual = false)
+        Updates.listen(onUpdate)
+        Updates.schedule(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -129,9 +138,24 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionsScreen() // permissions may have changed in Settings
+        Updates.resumed(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Updates.visible = true
+        Updates.clearNotification(this)
+        if (settings().autoCheckUpdates) Updates.check(this, manual = false) ?: Updates.restoreAsync(this)
+        else Updates.restoreAsync(this)
+    }
+
+    override fun onStop() {
+        Updates.visible = false
+        super.onStop()
     }
 
     override fun onDestroy() {
+        Updates.unlisten(onUpdate)
         Live.unlisten(onLive)
         Logbook.unlisten(onLog)
         AutoTouchService.unlisten(onTouchSvc)
@@ -180,7 +204,7 @@ class MainActivity : AppCompatActivity() {
         val scrollY = (content.getChildAt(0) as? ScrollView)?.scrollY ?: 0
         val mode = activeMode
         backCallback.isEnabled = mode != null
-        renderLive = null; renderLog = null
+        renderLive = null; renderLog = null; renderUpdate = null
         shownPerms = permissions().map { it.ok }
         tabBar.select(tab)
         tabBar.visibility = if (mode == null) View.VISIBLE else View.GONE
@@ -206,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         }
         renderLive?.invoke(Live.get())
         renderLog?.invoke(Logbook.snapshot())
+        renderUpdate?.invoke(Updates.state)
     }
 
     private fun page(topDp: Int, build: LinearLayout.() -> Unit): ScrollView = MeltScroll(this, insetTop).apply {
@@ -267,6 +292,7 @@ class MainActivity : AppCompatActivity() {
         val on = glassButton(wall.backdrop, "Bật bong bóng", Ico.PLAY, 0xE05AD7FF.toInt(), Pal.INK, 56) { toggleBubble() }
         val off = glassButton(wall.backdrop, "Tắt bong bóng", Ico.POWER, heightDp = 56) { toggleBubble() }
         addView(on); addView(off)
+        addView(updateCard())
 
         val missing = permissions().filter { !it.ok }
         if (missing.isNotEmpty()) addView(card("Quyền cần cấp") {
@@ -648,14 +674,15 @@ class MainActivity : AppCompatActivity() {
     private fun appTab(): ScrollView = page(20) {
         val s = settings()
         addView(bigTitle("Ứng dụng").apply { setPadding(dpi(6), dpi(4), 0, dpi(8)) })
+        addView(updateCard())
         addView(card {
             addView(hbox(12) {
                 minimumHeight = dpi(48)
                 addView(text("Phiên bản ${BuildConfig.VERSION_NAME}", 16f), lp(0, WRAP, 1f))
-                addView(softButton("Kiểm tra") { checkUpdate(manual = true) }, lp(WRAP, WRAP))
+                addView(softButton("Kiểm tra") { checkUpdate() }, lp(WRAP, WRAP))
             })
             addView(divider())
-            addView(switchRow("Tự kiểm tra bản mới", s.autoCheckUpdates) { v -> save { it.copy(autoCheckUpdates = v) } })
+            addView(switchRow("Tự kiểm tra bản mới", s.autoCheckUpdates) { v -> save { it.copy(autoCheckUpdates = v) }; Updates.schedule(this@MainActivity) })
             addView(divider())
             addView(hbox(12) {
                 minimumHeight = dpi(48)
@@ -782,55 +809,78 @@ class MainActivity : AppCompatActivity() {
         }))
     }
 
-    private fun checkUpdate(manual: Boolean) {
-        val url = settings().updateUrl.trim()
-        if (url.isBlank()) { if (manual) editUpdateUrl(); return }
-        if (manual) Toast.makeText(this, "Đang kiểm tra…", Toast.LENGTH_SHORT).show()
-        ui.launch {
-            try {
-                val info = AppUpdater.checkForUpdate(url, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
-                if (isFinishing) return@launch
-                if (info == null) {
-                    if (manual) Toast.makeText(this@MainActivity, "Bạn đang dùng bản mới nhất", Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-                glassSheet(root, "Có bản mới ${info.versionName}", ScrollView(this@MainActivity).apply { addView(text(info.changelog, 15f, Pal.SUB)) },
-                    listOfNotNull(if (info.forceUpdate) null else SheetAction("Để sau"), SheetAction("Cập nhật", primary = true) { download(info) }),
-                    cancelable = !info.forceUpdate)
-            } catch (t: Throwable) {
-                Logbook.log("[Cập nhật] ${t.message}")
-                if (manual) Toast.makeText(this@MainActivity, "Lỗi kiểm tra: ${t.message}", Toast.LENGTH_LONG).show()
+    private fun checkUpdate() {
+        if (settings().updateUrl.isBlank()) { editUpdateUrl(); return }
+        Toast.makeText(this, "Đang kiểm tra…", Toast.LENGTH_SHORT).show()
+        Updates.check(this, manual = true) { err ->
+            runOnUiThread {
+                if (err != null) Toast.makeText(this, "Lỗi kiểm tra: $err", Toast.LENGTH_LONG).show()
+                else window.decorView.postDelayed({ if (Updates.state.step == UpdateStep.NONE) Toast.makeText(this, "Bạn đang dùng bản mới nhất", Toast.LENGTH_SHORT).show() }, 100)
             }
         }
     }
 
-    private fun download(info: UpdateInfo) {
-        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            Toast.makeText(this, "Bật “Cho phép từ nguồn này” rồi bấm Cập nhật lại", Toast.LENGTH_LONG).show()
-            return
-        }
+    /** One line about the new version, with the one thing to do next. Absent when there is none. */
+    private fun updateCard(): View {
+        val title = text("", 16f, bold = true)
+        val act = softButton("") {}
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progressTintList = android.content.res.ColorStateList.valueOf(Pal.CYAN)
             indeterminateTintList = progressTintList
         }
-        val dlg = glassSheet(root, "Đang tải ${info.versionName}", bar, emptyList(), cancelable = false)
-        ui.launch {
-            try {
-                val apk = AppUpdater.downloadApk(this@MainActivity, info) { pct, _, _ ->
-                    runOnUiThread { if (pct >= 0) { bar.isIndeterminate = false; bar.progress = pct } else bar.isIndeterminate = true }
-                }
-                dlg.dismiss()
-                if (!AppUpdater.installApk(this@MainActivity, apk)) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-                }
-            } catch (t: Throwable) {
-                dlg.dismiss()
-                Logbook.log("[Cập nhật] Lỗi tải: ${t.message}")
-                Toast.makeText(this@MainActivity, "Lỗi tải: ${t.message}", Toast.LENGTH_LONG).show()
-            }
+        val card = card {
+            addView(hbox(12) {
+                minimumHeight = dpi(44)
+                addView(title.apply {
+                    minHeight = dpi(44); gravity = Gravity.CENTER_VERTICAL
+                    setOnClickListener { Updates.state.info?.let { showChangelog(it) } }
+                }, lp(0, WRAP, 1f))
+                addView(act, lp(WRAP, WRAP))
+            })
+            addView(bar)
         }
+        renderUpdate = { u ->
+            val v = u.info?.versionName
+            card.visibility = if (u.step == UpdateStep.NONE) View.GONE else View.VISIBLE
+            title.text = when (u.step) {
+                UpdateStep.NONE -> ""
+                UpdateStep.AVAILABLE -> "Có bản $v"
+                UpdateStep.DOWNLOADING -> "Đang tải $v"
+                UpdateStep.READY -> "Bản $v đã sẵn sàng"
+                UpdateStep.INSTALLING -> "Đang cài $v"
+                UpdateStep.WRONG_KEY -> "Không cài đè bản $v được vì khác khóa ký. Gỡ app rồi cài lại từ trang tải."
+            }
+            bar.visibility = if (u.step == UpdateStep.DOWNLOADING) View.VISIBLE else View.GONE
+            bar.isIndeterminate = u.percent < 0
+            if (u.percent >= 0) bar.progress = u.percent
+            val (label, run) = when (u.step) {
+                UpdateStep.AVAILABLE -> "Tải" to { Updates.download(this) }
+                UpdateStep.READY -> "Cài" to { installUpdate() }
+                UpdateStep.WRONG_KEY -> "Trang tải" to { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://h-edutech.io.vn"))) }
+                else -> "" to {}
+            }
+            act.visibility = if (label.isEmpty()) View.GONE else View.VISIBLE
+            act.text = label
+            act.setOnClickListener { run() }
+        }
+        return card
+    }
+
+    private fun showChangelog(info: UpdateInfo) {
+        val ready = Updates.state.step == UpdateStep.READY
+        glassSheet(root, "Bản ${info.versionName}", ScrollView(this).apply { addView(text(info.changelog, 15f, Pal.SUB)) },
+            listOfNotNull(if (info.forceUpdate && ready) null else SheetAction("Đóng"), if (ready) SheetAction("Cài", primary = true) { installUpdate() } else null),
+            cancelable = !(info.forceUpdate && ready))
+    }
+
+    private fun installUpdate() {
+        if (Live.get().mode != Mode.NONE) {
+            Toast.makeText(this, "Bot đang chạy, dừng bot rồi cài", Toast.LENGTH_LONG).show()
+            return
+        }
+        // The "allow this source" question comes from the installer itself, right where it is needed.
+        Updates.install(this)
     }
 
     companion object {

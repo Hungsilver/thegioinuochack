@@ -26,14 +26,17 @@ class Cell(
     val meanG: Float = 0f,
     val meanB: Float = 0f,
     val hash: Long = 0L,
-)
+) {
+    /** Thumbnail with the board colours flattened, made on first use by [MergeVision.rawDistance]. */
+    internal var flat: FloatArray? = null
+}
 
 /** Vertical placement of the 9x7 board on this screen (device safe-area insets move it). */
 data class BoardFit(val dy: Float, val score: Float, val coverage: Float) {
     val ok: Boolean get() = score >= MergeVision.MIN_FIT_SCORE && coverage >= MergeVision.MIN_FIT_COVERAGE
 }
 
-data class OrderButton(val slot: Int, val at: PointF2, val sig: Long)
+data class OrderButton(val slot: Int, val at: PointF2)
 
 /**
  * Merge-2 ("Hợp nhất") board understanding: board alignment, cell classification, item similarity,
@@ -49,7 +52,8 @@ class MergeVision {
 
     /** Full search for the board's vertical offset. Returns the best fit (check [BoardFit.ok]). */
     fun fitBoard(f: Frame, hint: Float? = null): BoardFit {
-        val range = if (hint != null) (hint - 8f)..(hint + 8f) else DY_MIN..DY_MAX
+        val centre = f.yc(0f) // the board is centred on the screen: -210 on a 16:9 phone
+        val range = if (hint != null) (hint - 8f)..(hint + 8f) else (centre + DY_MIN)..(centre + DY_MAX)
         var best = BoardFit(0f, -2f, 0f)
         var dy = range.start
         val step = if (hint != null) 1f else 3f
@@ -140,8 +144,8 @@ class MergeVision {
         return min(dLight, dDark) < 42
     }
 
-    private fun inBadge18(x: Float, y: Float, fit: BoardFit): Boolean =
-        x < BADGE_X_MAX && y in BADGE_Y_MIN..BADGE_Y_MAX // the game's age badge is screen-anchored
+    private fun inBadge18(f: Frame, x: Float, y: Float): Boolean =
+        x < BADGE_X_MAX && y in f.yc(BADGE_Y_MIN)..f.yc(BADGE_Y_MAX) // the game's age badge sits mid-screen
 
     fun classifyCell(f: Frame, fit: BoardFit, r: Int, c: Int, features: Boolean): Cell {
         val x0 = GRID_X0 + c * CELL
@@ -150,13 +154,13 @@ class MergeVision {
         if (f.maskRef != null && (f.masked(x0 + 10, y0 + 10) || f.masked(x0 + 120, y0 + 10) ||
                 f.masked(x0 + 10, y0 + 120) || f.masked(x0 + 120, y0 + 120) || f.masked(x0 + 66, y0 + 66))
         ) return Cell(r, c, CellKind.HIDDEN)
-        val badge = x0 < BADGE_X_MAX && y0 + CELL >= BADGE_Y_MIN && y0 <= BADGE_Y_MAX
+        val badge = x0 < BADGE_X_MAX && y0 + CELL >= f.yc(BADGE_Y_MIN) && y0 <= f.yc(BADGE_Y_MAX)
 
         fun px(dx: Int, dy: Int): Int = f.rgb(x0 + dx, y0 + dy)
 
         var innerN = 0; var innerBg = 0
         for (dy in 14 until 118 step 3) for (dx in 14 until 118 step 3) {
-            if (badge && inBadge18(x0 + dx, y0 + dy, fit)) continue
+            if (badge && inBadge18(f, x0 + dx, y0 + dy)) continue
             innerN++
             val p = px(dx, dy)
             if (isCheckerBg(red(p), green(p), blue(p))) innerBg++
@@ -165,7 +169,7 @@ class MergeVision {
 
         var tlN = 0; var tlNon = 0
         for (dy in 12 until 48 step 3) for (dx in 12 until 48 step 3) {
-            if (badge && inBadge18(x0 + dx, y0 + dy, fit)) continue
+            if (badge && inBadge18(f, x0 + dx, y0 + dy)) continue
             tlN++
             val p = px(dx, dy)
             if (!isCheckerBg(red(p), green(p), blue(p))) tlNon++
@@ -203,7 +207,13 @@ class MergeVision {
             val p = px(dx, dy)
             if (green(p) > 220 && red(p) < 130 && blue(p) > 130) selB++
         }
-        val selected = selA.toFloat() / max(1, selAN) > 0.08f && selB.toFloat() / max(1, selBN) > 0.08f
+        // A generator's bolt covers the bottom-right bracket, so the top-right one counts too (a neighbour's bracket only ever spills over the left edge).
+        var selC = 0
+        for (dy in 4 until 22 step 2) for (dx in 118 until 136 step 2) {
+            val p = px(dx, dy)
+            if (green(p) > 220 && red(p) < 130 && blue(p) > 130) selC++
+        }
+        val selected = selA.toFloat() / selAN > 0.08f && (selB.toFloat() / selBN > 0.08f || selC.toFloat() / selBN > 0.04f)
 
         // Generator first: the game's cyan selection brackets make a selected cell look "full" like a crate.
         val kind = when {
@@ -239,7 +249,7 @@ class MergeVision {
             val idx = ty * 32 + tx
             thumb[idx * 3] = mr; thumb[idx * 3 + 1] = mg; thumb[idx * 3 + 2] = mb
             val inGeom = tx in 2..29 && ty in 2..29 && tx + ty <= 37
-            val okBadge = !badge || !inBadge18(x0 + tx * 4 + 2, y0 + ty * 4 + 2, fit)
+            val okBadge = !badge || !inBadge18(f, x0 + tx * 4 + 2, y0 + ty * 4 + 2)
             val bg = isCheckerBg(mr.roundToInt(), mg.roundToInt(), mb.roundToInt())
             val chk = mg > 165f && mg - mr > 55f && mg - mb > 70f
             if (inGeom && okBadge && !bg && !chk) {
@@ -314,45 +324,52 @@ class MergeVision {
      */
     fun rawDistance(a: Cell, b: Cell): Float {
         val ta = a.thumb ?: return 999f; val tb = b.thumb ?: return 999f
-        fun v(t: FloatArray, idx: Int, ch: Int): Float {
-            val r = t[idx * 3]; val g = t[idx * 3 + 1]; val bb = t[idx * 3 + 2]
-            return if (isCheckerBg(r.roundToInt(), g.roundToInt(), bb.roundToInt())) NEUTRAL[ch] else t[idx * 3 + ch]
-        }
+        val va = a.flat ?: flatten(ta).also { a.flat = it }
+        val vb = b.flat ?: flatten(tb).also { b.flat = it }
         var best = 999f
+        val n = 26 * 26 * 3
         for (dy in -2..2) for (dx in -2..2) {
-            var sum = 0f; var n = 0
-            for (y in 3..28) for (x in 3..28) {
-                val ia = y * 32 + x; val ib = (y - dy) * 32 + (x - dx)
-                for (ch in 0..2) sum += abs(v(ta, ia, ch) - v(tb, ib, ch))
-                n += 3
+            var sum = 0f
+            for (y in 3..28) {
+                var oa = (y * 32 + 3) * 3
+                var ob = ((y - dy) * 32 + 3 - dx) * 3
+                repeat(26 * 3) { sum += abs(va[oa++] - vb[ob++]) }
+                if (sum >= best * n) break // cannot beat the best shift any more
             }
             best = min(best, sum / n)
         }
         return best
     }
 
+    private fun flatten(t: FloatArray): FloatArray {
+        val out = t.copyOf()
+        for (k in 0 until 32 * 32) {
+            if (isCheckerBg(t[k * 3].roundToInt(), t[k * 3 + 1].roundToInt(), t[k * 3 + 2].roundToInt())) for (ch in 0..2) out[k * 3 + ch] = NEUTRAL[ch]
+        }
+        return out
+    }
+
     // ------------------------------------------------------------------ orders & popups
 
+    /** The teal "Đáp Ứng" buttons. The ticks on single items are lime (red ≈ 155), the ring of our own bubble is masked. */
     fun readyOrders(f: Frame, fit: BoardFit): List<OrderButton> {
         val out = ArrayList<OrderButton>(3)
         for ((slot, rect) in ORDER_SLOTS.withIndex()) {
             val x0 = rect[0]; val y0 = rect[1] + fit.dy; val x1 = rect[2]; val y1 = rect[3] + fit.dy
             var n = 0; var g = 0; var sx = 0f; var sy = 0f
-            var hash = -3750763034362895579L
             var y = y0
             while (y < y1) {
                 var x = x0
                 while (x < x1) {
                     val p = f.rgb(x, y)
                     n++
-                    if (((x - x0).toInt() % 8 == 0) && ((y - y0).toInt() % 8 == 0)) hash = (hash xor (p.toLong() and 0xF0F0F0L)) * 1099511628211L
                     val pr = red(p); val pg = green(p); val pb = blue(p)
-                    if (pg > 165 && pg - pr > 55 && pg - pb > 70) { g++; sx += x; sy += y }
+                    if (pg > 165 && pr < 100 && pg - pb > 50 && !f.masked(x, y)) { g++; sx += x; sy += y }
                     x += 2f
                 }
                 y += 2f
             }
-            if (n > 0 && g.toFloat() / n >= 0.025f) out.add(OrderButton(slot, PointF2(sx / g, sy / g), hash))
+            if (n > 0 && g.toFloat() / n >= 0.02f) out.add(OrderButton(slot, PointF2(sx / g, sy / g)))
         }
         return out
     }
@@ -362,23 +379,26 @@ class MergeVision {
      * position, or null. Only the X is ever tapped: the popup's other buttons cost diamonds/money.
      */
     fun energyPopupClose(f: Frame): PointF2? {
-        var y = 350f
+        var y = f.yc(350f)
         val yMax = min(f.refH - 600f, 1300f)
         while (y < yMax) {
-            val header = f.frac(60f, y, 900f, y + 40f, 12f) { r, g, b -> abs(r - 105) < 22 && abs(g - 97) < 22 && abs(b - 200) < 26 }
+            // A thin strip: the clean purple above the title, however long that is.
+            val header = f.frac(60f, y, 900f, y + 16f, 8f) { r, g, b -> abs(r - 105) < 22 && abs(g - 97) < 22 && abs(b - 200) < 26 }
             if (header > 0.7f) {
                 // Header found; the X is white on the right of the same band.
-                for (dy in -40..80 step 10) {
+                // Aim at its middle, the row with the most white.
+                var best = 0.18f; var at: PointF2? = null
+                for (dy in 0..100 step 10) {
                     val cy = y + dy
                     val white = f.frac(965f, cy - 28f, 1025f, cy + 28f, 3f) { r, g, b -> r > 205 && g > 200 && b > 235 }
                     val purpleLeft = f.mean(60f, cy - 10f, 300f, cy + 10f, 8f)
-                    if (white > 0.18f && abs(purpleLeft.b - 200) < 30 && purpleLeft.b > purpleLeft.r + 60) {
-                        return PointF2(995f, cy)
+                    if (white > best && abs(purpleLeft.b - 200) < 30 && purpleLeft.b > purpleLeft.r + 60) {
+                        best = white; at = PointF2(995f, cy)
                     }
                 }
-                return null
+                return at
             }
-            y += 20f
+            y += 8f
         }
         return null
     }
@@ -387,18 +407,42 @@ class MergeVision {
      * Fingerprint of the diamond counter (white digits on the top HUD). The bot compares it on every
      * verified board frame: if the number changes, something spent diamonds and the bot stops.
      */
-    fun diamondSig(f: Frame): BooleanArray {
+    fun diamondSig(f: Frame): BooleanArray = digitSig(f, 530f, 30f, 705f, 82f, 3f)
+
+    /** Fingerprint of the energy counter: it changes in the very frame a generator spends energy. */
+    fun energySig(f: Frame): BooleanArray = digitSig(f, 130f, 26f, 250f, 68f, 2f)
+
+    /** How many digits the energy counter shows: under 2 means (nearly) empty. */
+    fun energyDigits(f: Frame): Int {
+        val sig = energySig(f)
+        val cols = 60 // 120 ref px sampled every 2
+        var n = 0; var run = 0
+        for (x in 0..cols) {
+            val lit = x < cols && (x until sig.size step cols).count { sig[it] } >= 2
+            if (lit) run++ else { if (run >= 2) n++; run = 0 }
+        }
+        return n
+    }
+
+    /** Brightness of the bottom bar; any popup dims it, so an unchanged value means nothing opened. */
+    fun barLevel(f: Frame): Int {
+        val kho = f.mean(15f, f.yb(2135), 155f, f.yb(2285), 6f)
+        val que = f.mean(865f, f.yb(2135), 1065f, f.yb(2285), 6f)
+        return kho.r + kho.g + kho.b + que.r + que.g + que.b
+    }
+
+    private fun digitSig(f: Frame, x0: Float, y0: Float, x1: Float, y1: Float, step: Float): BooleanArray {
         val out = ArrayList<Boolean>()
-        var y = 30f
-        while (y < 82f) {
-            var x = 530f
-            while (x < 705f) {
+        var y = y0
+        while (y < y1) {
+            var x = x0
+            while (x < x1) {
                 val p = f.rgb(x, y)
                 val r = red(p); val g = green(p); val b = blue(p)
                 out.add(r > 215 && g > 215 && b > 215)
-                x += 3f
+                x += step
             }
-            y += 3f
+            y += step
         }
         return out.toBooleanArray()
     }
@@ -411,6 +455,9 @@ class MergeVision {
             for (k in a.indices) { if (a[k] != b[k]) diff++; if (a[k] || b[k]) on++ }
             return on > 0 && diff.toFloat() / on > 0.18f
         }
+
+        /** A changed number: one digit flips far more pixels than capture noise. */
+        fun digitsChanged(a: BooleanArray, b: BooleanArray): Boolean = a.indices.count { a[it] != b[it] } >= 14
 
         private val NEUTRAL = floatArrayOf(120f, 168f, 228f)
         const val ROWS = 9

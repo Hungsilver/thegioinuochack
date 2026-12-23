@@ -18,6 +18,9 @@ interface Device {
      * game "pick up" a seed/sickle); [holdEndMs] keeps it still before release (no fling inertia).
      */
     suspend fun drag(points: List<PointF2>, moveMs: Long, holdStartMs: Long = 0L, holdEndMs: Long = 0L): Boolean
+
+    /** Moves our own bubble elsewhere: it may hide just what would tell which screen this is. */
+    suspend fun uncover() {}
 }
 
 /** Thrown to stop a bot safely with a message for the user. */

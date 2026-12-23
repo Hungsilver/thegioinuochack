@@ -1,9 +1,9 @@
 {
-    "versionCode":  17,
-    "versionName":  "6.4.0",
-    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.4.0.apk",
-    "sha256":  "af736926c206322c0539ce261afd614e883e1bd1711f5e0fefd097a04274c638",
-    "sizeBytes":  3616741,
-    "changelog":  "- Giao diện kính lỏng (Liquid Glass) mới cho toàn bộ ứng dụng, bong bóng và bảng điều khiển trong game\n- Bảng nổi: chạm một ô để chạy ngay, xem số liệu trực tiếp khi bot đang chạy\n- Nhật ký hiện dòng mới nhất trước\n- Sửa biểu tượng Ca cao bị lỗi trên Android 11",
+    "versionCode":  18,
+    "versionName":  "6.5.0",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.5.0.apk",
+    "sha256":  "098b4f7d94b9c8fe7f15f824fa40420949bd7485b0ef9555d65f98f629b7d55e",
+    "sizeBytes":  3633957,
+    "changelog":  "- Cập nhật gọn hơn: tự tải sẵn qua Wi-Fi, chỉ cần chạm một lần để cài\n- Hợp nhất nhanh hơn hẳn ở mức Turbo, giao đơn chính xác hơn\n- Tình báo: chạm lại ngay khi game bỏ lỡ cú chạm, đánh lại nhiệm vụ mà hạm đội về chưa xong\n- Bong bóng tự tránh chỗ khi che mất nút trong game\n- Nhận diện màn hình 16:9 và màn hình có camera đục lỗ tốt hơn",
     "forceUpdate":  false
 }

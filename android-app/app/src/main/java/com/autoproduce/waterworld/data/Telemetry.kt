@@ -16,25 +16,15 @@ enum class Mode(val icon: String, val title: String, val prep: String) {
     ;
 
     /**
-     * Reference screen heights (1080-wide space) this mode has real-screenshot tests for. Popups move
-     * with the aspect ratio, so an untested height could make the bot tap the wrong button.
+     * Null when the bots can read a screen of this height (1080-wide space), else the reason to refuse to start.
+     * Verified on a real 19.5:9 screen (2340, Redmi K20 Pro) and on 16:9 screenshots (1920, Galaxy J7 Star).
+     * Galaxy S25 FE is also 2340 but has not been run on the phone yet.
      */
-    val testedRefH: Set<Int> get() = when (this) {
-        NONE -> emptySet()
-        else -> setOf(2340)
-    }
-
-    /** Null when [refH] is tested for this mode, else the reason to refuse to start. */
-    fun unsupportedReason(refH: Int): String? = when (this) {
-        INTEL, SIEGE -> if (refH in 1900..2480) null
-            else "$title chưa hỗ trợ màn hình tỉ lệ này (1080×$refH) — cần kiểm thử trước khi chạy"
-        else -> if (testedRefH.any { kotlin.math.abs(it - refH) <= REF_H_TOLERANCE }) null
-            else "$title chưa hỗ trợ màn hình tỉ lệ này (1080×$refH) — cần kiểm thử trước khi chạy"
-    }
+    fun unsupportedReason(refH: Int): String? = if (refH in 1900..2480) null
+        else "$title chưa hỗ trợ màn hình tỉ lệ này (1080×$refH) — cần kiểm thử trước khi chạy"
 
     companion object {
         val BOTS = listOf(FARM, MERGE, INTEL, SIEGE)
-        private const val REF_H_TOLERANCE = 12
     }
 }
 
