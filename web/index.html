@@ -683,98 +683,20 @@
     }
     .feat-card p { font-size: 0.89rem; color: var(--text-muted); }
 
-    /* Interactive Real App UI Preview */
-    .app-ui-wrap {
-      background: var(--bg-card);
-      border: 1px solid rgba(0, 229, 255, 0.26);
-      padding: 26px;
+    /* Real app screenshots */
+    #giao-dien-app { scroll-margin-top: 60px; }
+    .app-shots {
       display: grid;
-      grid-template-columns: 0.92fr 1.08fr;
-      gap: 28px;
-      align-items: center;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      margin-bottom: 26px;
     }
-    .app-frame {
-      background: #0f172a;
-      border: 1.5px solid rgba(56, 189, 248, 0.35);
-      border-radius: 16px;
-      padding: 14px;
-      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
-    }
-    .app-hdr {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-      gap: 8px;
-    }
-    .app-hdr-title {
-      font-weight: 700;
-      color: #38bdf8;
-      font-size: 0.98rem;
-    }
-    .app-shield-mini {
-      font-size: 0.68rem;
-      font-weight: 700;
-      color: #86efac;
-      background: #14532d;
-      border: 1px solid #22c55e;
-      padding: 2px 8px;
-      border-radius: 6px;
-    }
-    .app-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
-      background: #1e293b;
-      padding: 4px;
-      border-radius: 10px;
-      margin-bottom: 12px;
-    }
-    .app-tab-btn {
-      border: none;
-      border-radius: 7px;
-      padding: 7px 6px;
-      background: transparent;
-      color: #94a3b8;
-      font-size: 0.76rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .app-tab-btn.active { background: #2563eb; color: #fff; }
-    .app-tab-pane { display: none; }
-    .app-tab-pane.active { display: block; }
-    .app-perms {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-    .app-perm {
-      background: #14532d;
-      color: #86efac;
-      text-align: center;
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 5px 4px;
-      border-radius: 7px;
-    }
-    .app-card-inner {
-      background: #1e293b;
-      border-radius: 10px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-      font-size: 0.78rem;
-    }
-    .app-log-box {
-      background: #020617;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 10px;
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      color: #cbd5e1;
-      line-height: 1.55;
-      min-height: 185px;
+    .app-shots img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 22px;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 18px 46px rgba(0, 0, 0, 0.55);
     }
 
     /* Performance & 3-Layer Shield */
@@ -1063,17 +985,19 @@
     footer a { color: var(--cyan); text-decoration: none; }
 
     @media (max-width: 980px) {
-      .hero-grid, .release-card, .app-ui-wrap, .perf-grid { grid-template-columns: 1fr; }
+      .hero-grid, .release-card, .perf-grid { grid-template-columns: 1fr; }
       .features-grid, .steps-grid { grid-template-columns: 1fr 1fr; }
       .nav-links { display: none; }
       .hamburger { display: inline-flex; }
     }
     @media (max-width: 640px) {
+      .app-shots { grid-template-columns: repeat(4, 66vw); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -20px; padding: 2px 20px 22px; scroll-padding-inline: 20px; }
+      .app-shots img { scroll-snap-align: start; }
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
       .features-grid, .steps-grid { grid-template-columns: 1fr; }
       .hero { padding-top: 26px; }
       h1 { font-size: 1.52rem; }
-      .guide-wrap, .release-card, .app-ui-wrap, .perf-box { padding: 18px; }
+      .guide-wrap, .release-card, .perf-box { padding: 18px; }
       .btn-primary, .btn-secondary { width: 100%; }
       .navbar .ver-pill { display: none; }
       .brand svg { width: 26px; height: 26px; flex-shrink: 0; }
@@ -1275,77 +1199,19 @@
     <section id="giao-dien-app" class="reveal">
       <div class="container">
         <div class="sec-head">
-          <div class="sec-kicker">Trải Nghiệm Giao Diện Thực Tế</div>
-          <h2>Điều Khiển Toàn Diện Trong App Chính</h2>
-          <p>Bấm chuyển thử các tab ngay bên dưới để xem giao diện thật của ứng dụng <strong>Thế Giới Nước Tool v6.3.0</strong>.</p>
+          <h2>Giao Diện App</h2>
         </div>
 
-        <div class="app-ui-wrap chamfer">
-          <div class="app-frame">
-            <div class="app-hdr">
-              <div class="app-hdr-title">Thế Giới Nước Tool <span class="ver-pill" style="font-size: 0.65rem;">v6.3.0</span></div>
-              <span class="app-shield-mini">🔒 0 Kim Cương</span>
-            </div>
-            <div class="app-tabs">
-              <button type="button" class="app-tab-btn active" data-apptab="monitor">🏠 Trang chủ</button>
-              <button type="button" class="app-tab-btn" data-apptab="custom">🌾 Nông trại / 🧩 Hợp nhất</button>
-              <button type="button" class="app-tab-btn" data-apptab="logs">📜 Nhật Ký</button>
-            </div>
-
-            <div class="app-tab-pane active" id="pane-monitor">
-              <div class="app-perms">
-                <div class="app-perm">✓ Trợ năng</div>
-                <div class="app-perm">✓ Thanh nổi</div>
-                <div class="app-perm" style="background: #0c4a6e; color: #7dd3fc;">● Đọc MH</div>
-              </div>
-              <div class="app-card-inner" style="background: #172554; border: 1px solid #3b82f6;">
-                🧩 Đang chạy Hợp nhất • Gộp +105 • Giao +4 đơn
-              </div>
-              <div class="app-card-inner" style="background: #142e26; border: 1px solid #22c55e;">
-                <div style="color: #ddd6fe; font-weight: 700;">🧩 Hợp nhất: +105 gộp • 🎁 +4 đơn • 400 thao tác</div>
-                <div style="color: #bbf7d0; margin-top: 4px;">🌾 Nông trại: Tự gieo Bật • Ưu tiên Lúa mì</div>
-              </div>
-            </div>
-
-            <div class="app-tab-pane" id="pane-custom">
-              <div class="app-card-inner" style="display: flex; justify-content: space-between;">
-                <span>🧩 Auto Hợp Nhất</span>
-                <strong style="color: #4ade80;">BẬT • Turbo</strong>
-              </div>
-              <div class="app-card-inner" style="display: flex; justify-content: space-between;">
-                <span>🌾 Auto Nông Trại</span>
-                <strong style="color: #4ade80;">Tự gieo • 10 phút/lần</strong>
-              </div>
-              <div class="app-card-inner" style="display: flex; justify-content: space-between;">
-                <span>🔄 Cập nhật OTA (h-edutech.io.vn)</span>
-                <strong style="color: #38bdf8;">Tự động ✓</strong>
-              </div>
-            </div>
-
-            <div class="app-tab-pane" id="pane-logs">
-              <div class="app-log-box">
-                00:08:50 [Hợp nhất] Gộp (2,4)→(2,5)<br />
-                00:09:03 [Hợp nhất] Giao đơn #1<br />
-                00:09:36 [Hợp nhất] Máy sinh đồ ×6<br />
-                00:09:44 [Hợp nhất] Hết thể lực → đóng bằng ✕<br />
-                00:09:44 [Hợp nhất] Chờ thể lực, chạy lại sau 9:58 • KC không đổi
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div class="sec-kicker" style="margin-bottom: 6px;">Thiết Kế Cho Người Chơi</div>
-            <h3 style="font-family: var(--font-display); font-size: 1.55rem; margin-bottom: 12px;">Bong Bóng Nổi Gọn Gàng, Không Che Bàn Chơi</h3>
-            <p style="color: var(--text-muted); margin-bottom: 16px;">
-              Bong bóng tròn mang logo app, có vòng trạng thái và huy hiệu chế độ. Chạm để mở bảng điều khiển với 3 thẻ <strong>Nông trại</strong>, <strong>Hợp nhất</strong> và <strong>Tình báo liên minh</strong>; chạm ra ngoài hoặc bấm Back là đóng, bot tạm dừng trong lúc bảng mở.
-            </p>
-            <ul class="changelog-list">
-              <li>Cài nhanh ngay trong bảng: Tự gieo, Ưu tiên hạt, Tốc độ, Chờ thể lực, Ưu tiên hiếm, Tự nhận thưởng.</li>
-              <li>Khi bot chạy, bong bóng tự dạt sang mép phải và tự né nếu nằm trên đường kéo.</li>
-              <li>Tự kiểm tra cập nhật mới từ <code>h-edutech.io.vn/version.json</code> ngay khi mở app.</li>
-            </ul>
-          </div>
+        <div class="app-shots" tabindex="0" role="group" aria-label="Ảnh chụp màn hình TGN Auto">
+          <img src="./assets/app-panel.jpg" width="540" height="1170" loading="lazy" alt="Bảng điều khiển nổi trong game khi bot Tình báo đang chạy" />
+          <img src="./assets/app-home.jpg" width="540" height="1170" loading="lazy" alt="Trang chủ với bốn chế độ Nông trại, Hợp nhất, Tình báo và Thành trì" />
+          <img src="./assets/app-merge.jpg" width="540" height="1170" loading="lazy" alt="Cài đặt Hợp nhất và tốc độ" />
+          <img src="./assets/app-siege.jpg" width="540" height="1170" loading="lazy" alt="Cài đặt Thành trì và mục tiêu ưu tiên" />
         </div>
+        <ul class="changelog-list">
+          <li>Chạm bong bóng để mở bảng, chạm một ô để chạy. Bot tạm dừng trong lúc bảng mở.</li>
+          <li>Khi bot chạy, bong bóng tự dạt sang mép phải và tự né nếu nằm trên đường kéo.</li>
+        </ul>
       </div>
     </section>
 
@@ -1818,16 +1684,6 @@
         });
       });
     })();
-
-    // 4. Interactive Real App UI Preview Tabs
-    document.querySelectorAll('.app-tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.app-tab-btn').forEach((b) => b.classList.remove('active'));
-        document.querySelectorAll('.app-tab-pane').forEach((p) => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('pane-' + btn.dataset.apptab).classList.add('active');
-      });
-    });
 
     // 5. Interactive Brand Setup Tabs
     (function initBrandTabs() {
