@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -23,13 +24,14 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.text.TextUtils
 import com.autoproduce.waterworld.R
 import com.autoproduce.waterworld.ScreenCaptureService
 import com.autoproduce.waterworld.data.Live
@@ -203,9 +205,10 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
     private fun showTarget() {
         if (target != null) return
         val d = ctx.dpi(64)
-        val v = TextView(ctx).apply {
-            text = "✕"; gravity = Gravity.CENTER; textSize = 26f; setTextColor(Color.WHITE)
-            background = ctx.round(0xCC1B2340.toInt(), 999f, 0x88FFFFFF.toInt(), 1.5f)
+        val v = ctx.icon(Ico.CLOSE, 64).apply {
+            val pad = ctx.dpi(19)
+            setPadding(pad, pad, pad, pad)
+            glass(gameBackdrop(), 99f, Pal.alpha(Pal.RED, 0x73), liftDp = 0f)
             alpha = 0f; translationY = ctx.dp(40f)
         }
         val lp = overlayParams(d, d, focusable = false).apply {
@@ -229,6 +232,9 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
         return w / 2f to h - ctx.dp(56f) - ctx.dp(32f)
     }
 
+    /** The game as it looks right now, blurred: what the glass of this overlay is laid on. */
+    private fun gameBackdrop(): Backdrop = ctl.snapshot()?.let { screenBackdrop(it, screen().first) } ?: Backdrop()
+
     // ------------------------------------------------------------------ panel
 
     private var panelViews: PanelViews? = null
@@ -242,13 +248,13 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
                 return super.dispatchKeyEvent(event)
             }
         }
-        root.setBackgroundColor(0x99050A18.toInt())
+        root.setBackgroundColor(0x59020A20)
         root.isClickable = true
         root.setOnClickListener { collapseNow(true) } // tap outside the card closes, like a chat head
-        val pv = PanelViews()
+        val pv = PanelViews(gameBackdrop())
         panelViews = pv
         val (w, h) = screen()
-        val cardW = min(w - ctx.dpi(28), ctx.dpi(400))
+        val cardW = min(w - ctx.dpi(28), ctx.dpi(380))
         val bubbleCenterY = bubbleLp.y + size / 2
         val lp = FrameLayout.LayoutParams(cardW, WRAP).apply {
             gravity = Gravity.CENTER_HORIZONTAL or (if (bubbleCenterY > h * 0.55f) Gravity.BOTTOM else Gravity.TOP)
@@ -266,14 +272,13 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
         panel = root
         pv.update(Live.get())
         root.alpha = 0f
-        root.animate().alpha(1f).setDuration(160).start()
+        root.animate().alpha(1f).setDuration(140).start()
         pv.card.pivotX = (bubbleLp.x + size / 2f - (w - cardW) / 2f)
-        pv.card.pivotY = if (lp.gravity and Gravity.BOTTOM == Gravity.BOTTOM) cardHeightGuess() else 0f
-        pv.card.scaleX = 0.85f; pv.card.scaleY = 0.85f
-        pv.card.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(0.8f)).start()
+        pv.card.pivotY = if (lp.gravity and Gravity.BOTTOM == Gravity.BOTTOM) ctx.dp(320f) else 0f
+        // Pours out of the bubble.
+        pv.card.scaleX = 0.35f; pv.card.scaleY = 0.35f
+        pv.card.animate().scaleX(1f).scaleY(1f).setDuration(360).setInterpolator(OvershootInterpolator(1.1f)).setUpdateListener { pv.card.invalidate() }.start()
     }
-
-    private fun cardHeightGuess() = ctx.dp(400f)
 
     private fun collapseNow(animate: Boolean) {
         val root = panel ?: run { ctl.pause(false); return }
@@ -290,67 +295,56 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
     }
 
     /**
-     * The control card: one row per mode. Idle rows start with one tap; the running row opens up
-     * with live status, counters, elapsed time and a big Stop button.
+     * One pane of glass. Idle: four tiles, a tap starts that bot. Running: that bot takes the full width
+     * with its live numbers and a Stop button, the others stay below as small tiles.
      */
-    private inner class PanelViews {
+    private inner class PanelViews(b: Backdrop) {
         val card: LinearLayout
-        private val status: TextView
-        private val dot: View
+        private val dot = View(ctx)
+        private val status = ctx.text("", 13.5f, Pal.SUB).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        private val error = ctx.text("", 14f)
         private val errorBox: LinearLayout
-        private val errorText: TextView
-        private val hint: TextView
-        private val rows = Mode.BOTS.map { ModeRow(it) }
+        private val now = Mode.BOTS.map { RunningCard(it) }
+        private val tiles = Mode.BOTS.map { StartTile(it) }
+        private val grid = ctx.vbox(gapDp = 10)
+        private var laidFor: Mode? = null
         private val ticker = object : Runnable {
-            override fun run() {
-                rows.forEach { it.tick() }
-                main.postDelayed(this, 1000L)
-            }
+            override fun run() { now.forEach { it.tick() }; main.postDelayed(this, 1000L) }
         }
 
         init {
             val c = ctx
-            status = c.text("", 12.5f, Pal.SUB).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            dot = View(c)
-            val header = c.hbox(10) {
-                addView(ImageView(c).apply { setImageResource(R.drawable.logo_round) }, lp(c.dpi(36), c.dpi(36)))
-                addView(c.vbox(gapDp = 3) {
-                    addView(c.text("TGN Auto", 16.5f, Pal.TEXT, bold = true))
-                    addView(c.hbox(6) {
-                        addView(dot, lp(c.dpi(8), c.dpi(8)))
-                        addView(status, lp(0, WRAP, 1f))
-                    })
-                }, lp(0, WRAP, 1f))
-                addView(c.text("⚙", 18f, Pal.SUB).apply {
-                    gravity = Gravity.CENTER
-                    contentDescription = "Mở ứng dụng"
-                    background = c.ripple(c.round(Pal.CARD, 999f, Pal.LINE, 1f))
-                    setOnClickListener { collapseNow(false); ctl.openApp() }
-                }, lp(c.dpi(38), c.dpi(38)))
+            fun round(ico: Ico, desc: String, act: () -> Unit) = c.icon(ico, 40).apply {
+                val pad = c.dpi(10)
+                setPadding(pad, pad, pad, pad)
+                contentDescription = desc
+                background = c.pressable(c.round(0x2EFFFFFF, 99f), 99f)
+                springy { act() }
             }
-            errorText = c.text("", 12.5f, Pal.TEXT)
-            errorBox = c.hbox(8) {
-                setPadding(c.dpi(12), c.dpi(10), c.dpi(12), c.dpi(10))
-                background = c.round(Pal.alpha(Pal.RED, 0x2A), 14f, Pal.alpha(Pal.RED, 0x99), 1f)
-                addView(c.text("⚠", 15f, Pal.RED))
-                addView(errorText, lp(0, WRAP, 1f))
+            errorBox = c.hbox(10) {
+                setPadding(c.dpi(14), c.dpi(12), c.dpi(14), c.dpi(12))
+                background = c.round(Pal.alpha(Pal.RED, 0x66), 20f)
+                addView(c.icon(Ico.ALERT, 20))
+                addView(error, lp(0, WRAP, 1f))
             }
-            hint = c.text("Mở đúng màn hình trong game rồi bấm ▶", 11.5f, Pal.DIM)
-            val footer = c.hbox(10) {
-                addView(hint, lp(0, WRAP, 1f))
-                addView(c.chip("✕  Tắt bong bóng") { collapseNow(false); ctl.quit() }.apply {
-                    textSize = 12.5f
-                    setPadding(c.dpi(12), c.dpi(8), c.dpi(12), c.dpi(8))
-                })
-            }
-            card = c.vbox(padDp = 14, gapDp = 8) {
-                background = c.round(Pal.BG, 24f, Pal.LINE, 1f)
-                elevation = c.dp(16f)
+            card = c.vbox(padDp = 14, gapDp = 12) {
+                glass(b, 34f, 0x8C103064.toInt(), 18f)
                 isClickable = true // swallow taps so they don't reach the scrim
-                addView(header)
+                addView(c.hbox(10) {
+                    setPadding(c.dpi(6), c.dpi(2), 0, 0)
+                    addView(c.vbox(gapDp = 5) {
+                        addView(c.text("TGN Auto", 18f, bold = true))
+                        addView(c.hbox(7) {
+                            addView(dot, lp(c.dpi(8), c.dpi(8)))
+                            addView(status, lp(0, WRAP, 1f))
+                        })
+                    }, lp(0, WRAP, 1f))
+                    addView(round(Ico.TUNE, "Mở ứng dụng") { collapseNow(false); ctl.openApp() })
+                    addView(round(Ico.POWER, "Tắt bong bóng") { collapseNow(false); ctl.quit() })
+                })
                 addView(errorBox)
-                rows.forEach { addView(it.view) }
-                addView(footer)
+                now.forEach { addView(it.view) }
+                addView(grid)
             }
             main.post(ticker)
         }
@@ -359,95 +353,97 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
 
         fun update(t: Telemetry) {
             val running = t.mode != Mode.NONE
-            status.text = when {
-                running -> "${t.mode.title} • tạm dừng khi mở bảng này"
-                t.phase == Phase.ERROR -> "Đã dừng vì lỗi"
-                else -> "Sẵn sàng"
-            }
-            dot.background = ctx.round(if (running) Pal.AMBER else Pal.phase(t.phase), 999f)
+            status.text = if (running) "Tạm dừng khi mở bảng" else "Mở đúng màn rồi chọn"
+            dot.background = ctx.round(if (running) Pal.AMBER else if (t.phase == Phase.ERROR) Pal.RED else Pal.GREEN, 99f)
             val err = t.error?.takeIf { t.phase == Phase.ERROR && !running }
             errorBox.visibility = if (err != null) View.VISIBLE else View.GONE
-            errorText.text = err ?: ""
-            hint.text = if (running) "Bot chạy tiếp khi đóng bảng" else "Mở đúng màn hình trong game rồi bấm ▶"
-            rows.forEach { it.update(t) }
+            error.text = err ?: ""
+            now.forEach { it.update(t) }
+            if (laidFor == t.mode) return
+            laidFor = t.mode
+            grid.removeAllViews()
+            val idle = tiles.filter { it.mode != t.mode }
+            idle.forEach { (it.view.parent as? ViewGroup)?.removeView(it.view); it.compact(running) }
+            idle.chunked(if (running) 3 else 2).forEach { row ->
+                grid.addView(ctx.hbox(10) { row.forEach { addView(it.view, lp(0, ctx.dpi(if (running) 84 else 104), 1f)) } })
+            }
         }
     }
 
-    private inner class ModeRow(private val mode: Mode) {
-        private val c = ctx
-        private val accent = Pal.mode(mode)
-        private val sub = c.text("", 12f, Pal.SUB).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        private val action = c.text("▶", 16f, Pal.BG, bold = true).apply {
-            gravity = Gravity.CENTER
+    private inner class StartTile(val mode: Mode) {
+        private val name = ctx.text(mode.title, 16f, bold = true).apply { maxLines = 1 }
+        private val play = ctx.icon(Ico.PLAY, 22)
+        private val badge = ctx.modeBadge(mode, 40)
+        val view = FrameLayout(ctx).apply {
+            background = ctx.pressable(ctx.round(0x24FFFFFF, 24f), 24f)
             contentDescription = "Bắt đầu ${mode.title}"
-            background = c.ripple(c.round(accent, 999f))
-            setOnClickListener { ctl.start(mode) } // start() collapses the panel itself
+            addView(badge, FrameLayout.LayoutParams(ctx.dpi(40), ctx.dpi(40)))
+            addView(play, FrameLayout.LayoutParams(ctx.dpi(22), ctx.dpi(22), Gravity.END).apply { topMargin = ctx.dpi(9); rightMargin = ctx.dpi(2) })
+            addView(name, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM))
+            springy { ctl.start(mode) } // start() collapses the panel itself
         }
-        private val liveStatus = c.text("", 13f, Pal.TEXT).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        private val elapsed = c.text("", 12.5f, Pal.SUB).apply { typeface = android.graphics.Typeface.MONOSPACE }
-        private val counters = c.hbox(8)
-        private val summary = c.text("", 11.5f, Pal.DIM).apply { maxLines = 2 }
-        private val detail: LinearLayout = c.vbox(gapDp = 10) {
-            setPadding(c.dpi(12), 0, c.dpi(12), c.dpi(12))
-            addView(c.hbox(8) {
-                addView(liveStatus, lp(0, WRAP, 1f))
+
+        fun compact(small: Boolean) {
+            val p = ctx.dpi(if (small) 10 else 14)
+            view.setPadding(p, p, p, p)
+            play.visibility = if (small) View.GONE else View.VISIBLE
+            name.textSize = if (small) 14f else 16f
+            val at = if (small) Gravity.CENTER_HORIZONTAL else Gravity.START
+            (badge.layoutParams as FrameLayout.LayoutParams).gravity = at or Gravity.TOP
+            (name.layoutParams as FrameLayout.LayoutParams).gravity = at or Gravity.BOTTOM
+        }
+    }
+
+    private inner class RunningCard(private val mode: Mode) {
+        private val c = ctx
+        private val status = c.text("", 14.5f).apply { maxLines = 2; minLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        private val elapsed = c.text("", 15f, Pal.SUB).apply { fontFeatureSettings = "tnum" }
+        private val counters = Counters(c, mode, 24f)
+        private var startedAt = 0L
+        private var running = false
+        val view: LinearLayout = c.vbox(padDp = 14, gapDp = 14) {
+            background = c.round(Pal.alpha(Pal.mode(mode), 0x73), 26f, 0x40FFFFFF, 1f)
+            addView(c.hbox(12) {
+                addView(c.modeBadge(mode, 40))
+                addView(c.vbox(gapDp = 4) {
+                    addView(c.text(mode.title, 17f, bold = true))
+                    addView(status)
+                }, lp(0, WRAP, 1f))
                 addView(elapsed)
             })
-            addView(counters)
-            addView(summary)
-            addView(c.hbox(8) {
-                addView(c.pill("■  Dừng", Pal.RED, Color.WHITE, sizeSp = 14f) { ctl.stop() }.apply {
-                    setPadding(c.dpi(14), c.dpi(10), c.dpi(14), c.dpi(10))
-                }, lp(0, WRAP, 1f))
-                addView(c.chip("⚙  Cài đặt") { collapseNow(false); ctl.openApp(mode) }, lp(WRAP, WRAP))
+            addView(counters.view)
+            addView(c.hbox(10) {
+                addView(c.hbox(8) {
+                    gravity = Gravity.CENTER
+                    background = c.pressable(c.round(Pal.RED, 99f), 99f)
+                    contentDescription = "Dừng"
+                    addView(c.icon(Ico.STOP, 20)); addView(c.text("Dừng", 16f, bold = true))
+                    springy { ctl.stop() }
+                }, lp(0, c.dpi(46), 1f))
+                addView(c.icon(Ico.TUNE, 46).apply {
+                    val pad = c.dpi(12)
+                    setPadding(pad, pad, pad, pad)
+                    contentDescription = "Cài đặt ${mode.title}"
+                    background = c.pressable(c.round(0x2EFFFFFF, 99f), 99f)
+                    springy { collapseNow(false); ctl.openApp(mode) }
+                })
             })
         }
-        val view: LinearLayout = c.vbox {
-            addView(c.hbox(12) {
-                setPadding(c.dpi(10), c.dpi(10), c.dpi(10), c.dpi(10))
-                addView(c.iconBadge(mode, 40))
-                addView(c.vbox(gapDp = 3) {
-                    addView(c.text(mode.title, 15f, Pal.TEXT, bold = true))
-                    addView(sub)
-                }, lp(0, WRAP, 1f))
-                addView(action, lp(c.dpi(42), c.dpi(42)))
-            })
-            addView(detail)
-            isClickable = true
-            setOnClickListener { if (Live.get().mode != mode) ctl.start(mode) }
-        }
-        private var running = false
-        private var startedAt = 0L
 
         fun update(t: Telemetry) {
             running = t.mode == mode
-            startedAt = t.startedAt
-            view.background = if (running) c.round(Pal.CARD_HI, 18f, accent, 2f)
-            else c.ripple(c.round(Pal.CARD, 18f, Pal.LINE, 1f))
-            action.visibility = if (running) View.GONE else View.VISIBLE
-            detail.visibility = if (running) View.VISIBLE else View.GONE
-            sub.text = if (running) "Đang chạy" else t.statLine(mode) ?: mode.tagline
-            sub.setTextColor(if (running) accent else Pal.SUB)
+            view.visibility = if (running) View.VISIBLE else View.GONE
             if (!running) return
-            liveStatus.text = t.status
-            summary.text = t.summary(mode).takeIf { it.isNotBlank() && it != "Chưa chạy" }?.let { "Lần này: $it" } ?: ""
-            summary.visibility = if (summary.text.isEmpty()) View.GONE else View.VISIBLE
-            counters.removeAllViews()
-            t.counters(mode).forEach { (k, v) ->
-                counters.addView(c.vbox(gapDp = 2) {
-                    setPadding(c.dpi(10), c.dpi(8), c.dpi(10), c.dpi(8))
-                    background = c.round(Pal.BG2, 12f)
-                    addView(c.text("$v", 18f, accent, bold = true))
-                    addView(c.text(k, 11f, Pal.SUB))
-                }, lp(0, WRAP, 1f))
-            }
+            startedAt = t.startedAt
+            status.text = t.status
+            counters.update(t)
             tick()
         }
 
         fun tick() {
             if (!running || startedAt <= 0L) return
             val sec = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0)
-            elapsed.text = if (sec >= 3600) "⏱ %d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60) else "⏱ %02d:%02d".format(sec / 60, sec % 60)
+            elapsed.text = if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60) else "%02d:%02d".format(sec / 60, sec % 60)
         }
     }
 
@@ -481,7 +477,8 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
         private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = c.dp(3f); strokeCap = Paint.Cap.ROUND }
         private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000 }
         private val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = c.dp(10.5f) }
+        private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val gloss = Paint(Paint.ANTI_ALIAS_FLAG)
         private val oval = RectF()
 
         fun setState(p: Phase, m: Mode) {
@@ -513,20 +510,30 @@ class BubbleOverlay(private val ctx: Context, private val ctl: ScreenCaptureServ
             shader.setLocalMatrix(Matrix().apply { setScale(k, k); postTranslate(cx - logo.width * k / 2, cy - logo.height * k / 2) })
             logoPaint.shader = shader
             canvas.drawCircle(cx, cy, r - ctx.dp(1f), logoPaint)
+            // Lens: light pools at the top of the drop, a thin bright rim holds it together.
+            gloss.style = Paint.Style.FILL
+            gloss.shader = LinearGradient(0f, cy - r, 0f, cy + r, intArrayOf(0x80FFFFFF.toInt(), 0x0DFFFFFF, 0x00FFFFFF, 0x40FFFFFF), floatArrayOf(0f, 0.42f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, r - ctx.dp(1f), gloss)
+            val inset = ctx.dp(1.5f)
+            oval.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
             val col = Pal.phase(phase)
-            oval.set(cx - r + ctx.dp(1f), cy - r + ctx.dp(1f), cx + r - ctx.dp(1f), cy + r - ctx.dp(1f))
-            ring.color = if (phase == Phase.IDLE) 0xCCFFFFFF.toInt() else col
-            ring.alpha = if (phase == Phase.WORKING) 90 else 255
-            canvas.drawOval(oval, ring)
+            if (phase == Phase.IDLE) {
+                gloss.style = Paint.Style.STROKE; gloss.strokeWidth = ctx.dp(2f)
+                gloss.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, intArrayOf(Color.WHITE, 0x66FFFFFF, 0xCCFFFFFF.toInt()), null, Shader.TileMode.CLAMP)
+                canvas.drawOval(oval, gloss)
+            } else {
+                ring.color = col
+                ring.alpha = if (phase == Phase.WORKING) 90 else 255
+                canvas.drawOval(oval, ring)
+            }
             if (phase == Phase.WORKING) { arc.color = col; canvas.drawArc(oval, spin - 90f, 110f, false, arc) }
             if (mode != Mode.NONE || phase == Phase.ERROR) {
-                val br = ctx.dp(10f)
-                val bx = w - br - ctx.dp(1f); val by = height - br - ctx.dp(1f)
-                badgeBg.color = if (phase == Phase.ERROR) Pal.RED else Pal.BG
+                val br = ctx.dp(10.5f)
+                val bx = w - br; val by = height - br
+                badgeBg.color = if (phase == Phase.ERROR) Pal.RED else Pal.mode(mode)
                 canvas.drawCircle(bx, by, br, badgeBg)
-                val label = if (phase == Phase.ERROR) "!" else mode.icon
-                badgeText.color = Color.WHITE
-                canvas.drawText(label, bx, by - (badgeText.descent() + badgeText.ascent()) / 2, badgeText)
+                val gs = br * 1.4f
+                canvas.icon(if (phase == Phase.ERROR) Ico.ALERT else Ico.of(mode), bx - gs / 2, by - gs / 2, gs, glyph)
             }
         }
     }

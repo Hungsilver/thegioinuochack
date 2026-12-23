@@ -1,9 +1,9 @@
 {
-    "versionCode":  16,
-    "versionName":  "6.3.0",
-    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.3.0.apk",
-    "sha256":  "80ab11e71cb9a413bc88f37d4eaa74f3818b0e4d4a9fe6a9eedd4c70e017c9f7",
-    "sizeBytes":  3600577,
-    "changelog":  "- Thiết kế lại giao diện 3 tab gọn nhẹ (Trang chủ, Nhật ký, Ứng dụng) \u0026 bong bóng nổi nâng cấp\n- Sửa lỗi Auto Tình báo dừng giữa chừng, kẹt bảng thưởng giả \u0026 lỗi bật tool không tự chạy\n- Auto Thành trì ưu tiên nhận quà, tự dò tâm rương theo vị trí cuộn ngang (nhận chuẩn rương mốc #5+)\n- Nâng cấp tương thích đa thiết bị (K20 Pro, Samsung S25 FE 120Hz/punch-hole, Galaxy J7 16:9, 20:9 \u0026 Android 14+)",
+    "versionCode":  17,
+    "versionName":  "6.4.0",
+    "apkUrl":  "https://h-edutech.io.vn/downloads/TheGioiNuocTool-v6.4.0.apk",
+    "sha256":  "af736926c206322c0539ce261afd614e883e1bd1711f5e0fefd097a04274c638",
+    "sizeBytes":  3616741,
+    "changelog":  "- Giao diện kính lỏng (Liquid Glass) mới cho toàn bộ ứng dụng, bong bóng và bảng điều khiển trong game\n- Bảng nổi: chạm một ô để chạy ngay, xem số liệu trực tiếp khi bot đang chạy\n- Nhật ký hiện dòng mới nhất trước\n- Sửa biểu tượng Ca cao bị lỗi trên Android 11",
     "forceUpdate":  false
 }

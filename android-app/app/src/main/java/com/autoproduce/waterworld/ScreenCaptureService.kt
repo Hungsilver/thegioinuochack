@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.graphics.PointF
@@ -485,6 +486,8 @@ class ScreenCaptureService : Service() {
         fun stop() = stopBot("Đã dừng")
         fun pause(p: Boolean) { paused = p }
         fun quit() = stopSelf()
+        /** Latest captured screen, for the overlay's glass; null before the first frame. */
+        fun snapshot(): Bitmap? = grab(-1L, 0L)?.let { Bitmap.createBitmap(it.px, it.width, it.height, Bitmap.Config.ARGB_8888) }
         fun openApp(mode: Mode = Mode.NONE) {
             startActivity(
                 Intent(this@ScreenCaptureService, MainActivity::class.java)

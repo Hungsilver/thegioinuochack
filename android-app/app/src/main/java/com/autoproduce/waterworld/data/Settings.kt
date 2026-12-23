@@ -22,7 +22,7 @@ object Seeds {
         Seed(8, "Ớt", "🌶️"),
         Seed(9, "Cà tím", "🍆"),
         Seed(10, "Súp lơ", "🥦"),
-        Seed(11, "Ca cao", "🫘"),
+        Seed(11, "Ca cao", "🍫"),
         Seed(12, "Cao su", "🌳"),
     )
 

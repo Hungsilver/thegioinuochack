@@ -7,12 +7,12 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Each bot mode with everything the UI shows about it, so screens never repeat these strings. */
-enum class Mode(val icon: String, val title: String, val tagline: String, val prep: String) {
-    NONE("", "", "", ""),
-    FARM("🌾", "Nông trại", "Thu hoạch và gieo hạt", "Mở Nông trại trong game (chạm 1 ô đất) rồi bấm ▶."),
-    MERGE("🧩", "Hợp nhất", "Gộp đồ và giao đơn", "Mở màn Hợp nhất trong game rồi bấm ▶."),
-    INTEL("🛰️", "Tình báo", "Xuất quân và nhận thưởng", "Mở Tình báo liên minh (hoặc Bản đồ thế giới) rồi bấm ▶."),
-    SIEGE("⚔️", "Thành trì", "Tranh đoạt thành trì", "Mở Bản đồ thế giới trong mùa Tranh Đoạt Thành Trì rồi bấm ▶."),
+enum class Mode(val icon: String, val title: String, val prep: String) {
+    NONE("", "", ""),
+    FARM("🌾", "Nông trại", "Mở Nông trại trong game (chạm 1 ô đất)"),
+    MERGE("🧩", "Hợp nhất", "Mở màn Hợp nhất trong game"),
+    INTEL("🛰️", "Tình báo", "Mở Tình báo liên minh (hoặc Bản đồ thế giới)"),
+    SIEGE("⚔️", "Thành trì", "Mở Bản đồ thế giới trong mùa Tranh Đoạt Thành Trì"),
     ;
 
     /**
